@@ -13,7 +13,7 @@ Install Python (3.11 recommended), Git and a recent [FFmpeg build](https://ffmpe
 ### 1. Get the project and check your tools
 
 ```powershell
-git clone https://github.com/shrikant-r09/ClipCaption.js.git ClipCaption.sn
+git clone https://github.com/shrikant-r09/ClipCaption.git ClipCaption.sn
 cd ClipCaption.sn
 python --version
 ffmpeg -version
