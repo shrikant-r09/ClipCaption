@@ -310,6 +310,7 @@ async function cloud(action:string,q:any,media?:File){
   await api('/auth/v1/logout?scope=local','POST')
   return Response.json({})
  }
+ if(action==='manage')return Response.json(await api('/rest/v1/rpc/manage_caption_accounts','POST',q))
  const table='/rest/v1/caption_projects'
  if(action==='list'){
   const rows=await api(table+'?select=id,title,touched,rev,fingerprint&order=touched.desc','GET')
@@ -335,7 +336,24 @@ async function request(action:string,data:object={},media?:File){
  }
  return r
 }
+let role='',filter='',people:{email:string,role:string,paused:boolean,verified:boolean}[]=[]
+async function manage(op:string,target=''){
+ return (await cloud('manage',{op,target})).json()
+}
+async function directory(){
+ people=[];role=await manage('role')
+ people=await manage('list',filter);page='users'
+}
+function changeUser(op:string,email:string){
+ if(confirm(op+' access for '+email+'?'))run('Updating permissions…',async()=>{
+ await manage(op,email);await directory()
+ })
+}
 async function dashboard(){
+ if(previewOnly){
+  role=await manage('role')
+  if(role==='paused'){page='home';throw Error('Cloud project access is suspended. Contact the owner.')}
+ }
  cards=await(await request('list')).json();page='projects'
 }
 function navigate(next:string){
@@ -390,6 +408,16 @@ function pages(){
  <label>Password<input name="password" type="password" required minLength={10} maxLength={128} autoComplete={signup?'new-password':'current-password'}/></label>
  {previewOnly?<p>Use at least 10 characters. Email confirmation is currently limited to approved team addresses. Windows accounts are separate.</p>:<p>Use letters, numbers, underscores or hyphens for your username. Choose a unique password of at least 10 characters. Local accounts have no password recovery.</p>}
  <button className="primary wide">{signup?'Sign up':'Log in'}</button><button type="button" className="wide" onClick={()=>navigate(signup?'login':'signup')}>{signup?'Already registered? Log in':'Create an account'}</button></form>}
+ {page==='users'&&account&&<><h1>Manage users</h1>
+ <p>Search registered email addresses. Up to 100 matches appear at a time. Only verified, active users can become admins. Pausing blocks cloud projects and admin access. The 30-day expiry still applies.</p>
+ <form className="row" onSubmit={e=>{e.preventDefault();run('Searching…',directory)}}>
+ <input aria-label="Search accounts" placeholder="Email or part of an address" value={filter} onChange={e=>{filter=e.target.value;update()}}/><button>Search</button></form>
+ {!people.length&&<p>No matching accounts.</p>}
+ <div className="cards">{people.map(u=><section key={u.email}><small>{u.role.toUpperCase()} · {u.paused?'PAUSED':u.verified?'VERIFIED':'UNVERIFIED'}</small><h2>{u.email}</h2>
+ {u.role!=='owner'&&(role==='owner'||u.role==='user')&&<div className="row">
+ {role==='owner'&&<button disabled={u.role!=='admin'&&(!u.verified||u.paused)} onClick={()=>changeUser(u.role==='admin'?'revoke':'grant',u.email)}>{u.role==='admin'?'Remove admin':'Make admin'}</button>}
+ <button onClick={()=>changeUser(u.paused?'restore':'pause',u.email)}>{u.paused?'Restore access':'Pause access'}</button></div>}</section>)}</div></>}
+ {page==='projects'&&account&&['owner','admin'].includes(role)&&<button onClick={()=>run('Loading users…',directory)}>Manage users · {role}</button>}
  {page==='projects'&&account&&<><div className="row"><h1>My projects · {account.name}</h1><button className="primary push" onClick={()=>navigate('editor')}>＋ New project</button></div>
  <p className="policy">{policy}</p>{!cards.length&&<p>No saved projects yet. Open a video and choose Save project.</p>}
  <div className="cards">{cards.map(c=><section key={c.id}><small>{previewOnly?'CLOUD PROJECT':'LOCAL PROJECT'}</small><h2>{c.title}</h2><p>Expires {new Date(c.expires*1000).toLocaleString()}</p><div className="row"><button onClick={()=>reopen(c)}>{previewOnly?'Choose original & edit':'Continue editing'}</button><button className="error" onClick={()=>confirm('Permanently delete “'+c.title+(previewOnly?'”?':'” and its stored video copy?'))&&run('Deleting…',async()=>{await request('delete',c);await dashboard()})}>Delete</button></div></section>)}</div></>}
