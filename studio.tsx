@@ -1,7 +1,10 @@
+declare const STATIC_PREVIEW: boolean
+const previewOnly = typeof STATIC_PREVIEW !== "undefined" && STATIC_PREVIEW
+type SpeechReport = {language:string; score:number; model:string; matched:number|null; total:number; sections:{start:number; detected:string; score:number; used:string; count:number}[]}
 import React from 'react'
 import {createRoot} from 'react-dom/client'
 type Word={t:string,a:number,b:number,p?:number,review?:boolean,focus?:boolean}
-let words:Word[]=[], file:File, url='', selected=-1, style='Outlined', lang='Auto',quality='Local default',hints='',script='',paste=false,report:any=null,color='#baff72',size=76,pos=72,busy='',error='',duration=0
+let words:Word[]=[], file:File, url='', selected=-1, style='Outlined', lang='Auto',quality='Local default',hints='',script='',paste=false,report:SpeechReport|null=null,color='#baff72',size=76,pos=72,busy='',error='',duration=0
 const root=createRoot(document.getElementById('root')!)
 const video=()=>document.querySelector('video')!
 const art=document.createElement('canvas')
@@ -174,6 +177,7 @@ function save(data:BlobPart,ext:string){
  setTimeout(()=>URL.revokeObjectURL(a.href),60000)
 }
 async function post(path:string,options:object,source=file){
+ if(previewOnly) throw Error("This preview requires a browser-playable clip. Try an H.264 MP4 with AAC audio.")
  const r=await fetch('/'+path,{method:'POST',body:new Blob([JSON.stringify({duration,...options}),'\n',source])})
  if(r.status===403)throw Error('Restart the editor server with Start.cmd to enable the new export options.')
  if(!r.ok)throw Error(await r.text())
@@ -268,10 +272,10 @@ function tick(){
 function update(){
  gs=groups();last=''
  const w=words[selected],bad=invalid(),disabled=!words.length||bad>=0
- root.render(<fieldset disabled={!!busy}><header><strong>ClipCaption<em>.sn</em></strong><small>LOCAL STUDIO</small>
+ root.render(<fieldset disabled={!!busy}><header><strong>ClipCaption<em>.sn</em></strong><small>{previewOnly?'WEB PREVIEW':'LOCAL STUDIO'}</small>
  <button className="push" onClick={()=>picker('video/*',openFile)}>＋ Open video</button>
  <button disabled={disabled} onClick={()=>save(srt(),'srt')}>↓ SRT</button>
- <button className="primary" disabled={disabled} onClick={()=>run('Encoding MP4…',async()=>save(await(await post(original?'source-export':'animate',{frames:await frames(),top:stripY()})).blob(),'mp4'))}>↓ Export MP4</button></header>
+ <button className="primary" disabled={previewOnly||disabled} onClick={()=>run('Encoding MP4…',async()=>save(await(await post(original?'source-export':'animate',{frames:await frames(),top:stripY()})).blob(),'mp4'))}>↓ Export MP4</button></header>{previewOnly&&<p role="note" style={{padding:"0 16px"}}>Open a playable MP4 and load its saved words JSON to edit captions. Automatic captions, script sync, lighter previews and MP4 export require the local app.</p>}
  <h1>{file?.name||'Caption studio'}</h1>
  <p role="status" className={error?'error':''}>{busy||error|| (file?'Draft • Review words and timing before publishing.':'Open an MP4, MOV or WebM up to 90 seconds and 2 GB.')}</p>
  <main><section><small>01 / SPEECH</small><h2>Transcript <span style={{color:'#8993a3'}}>· {words.length} words</span></h2>
@@ -280,7 +284,7 @@ function update(){
  <div className="row"><select aria-label="Speech language" value={lang} onChange={e=>{lang=e.target.value;update()}}>{['Auto','English','Hindi','Hinglish','Marathi'].map(l=><option key={l}>{l}</option>)}</select>
  <select aria-label="Speech model" value={quality} onChange={e=>{quality=e.target.value;update()}}><option>Local default</option><option value="Turbo">Large v3 Turbo</option></select>
  <input aria-label="Optional spelling hints" placeholder="Optional names or terms, separated by commas" maxLength={120} value={hints} onChange={e=>{hints=e.target.value;update()}}/>
- <button className="primary" disabled={!file||(paste&&!script.trim())} onClick={()=>replace()&&run(paste?'Aligning your script…':'Transcribing locally…',async()=>{
+ <button className="primary" disabled={previewOnly||!file||(paste&&!script.trim())} onClick={()=>replace()&&run(paste?'Aligning your script…':'Transcribing locally…',async()=>{
  const draft=await(await post('draft',{lang,quality,hints,script:paste?script:''})).json();if(Array.isArray(draft)||(paste&&draft.matched==null))throw Error('Restart Start.cmd to update the speech server.');if(!draft.words.length)throw Error('No speech detected. Add words manually.')
  report=draft;words=draft.words;choose(0)
  })}>{paste?'Sync script to audio':'Generate captions'}</button></div>
@@ -309,7 +313,7 @@ function update(){
  }}>＋ Word</button><button disabled={!w} onClick={()=>{words.splice(selected,1);choose(Math.min(selected,words.length-1))}}>Remove</button></div>
  </section><section><label>Export format<select className="wide" value={original?'source':'reel'} onChange={e=>{original=e.target.value==='source';update()}}><option value="source">Match source · size and fps</option><option value="reel">Reel · 1080 × 1920 · 30 fps</option></select></label>
  <div id="screen" style={original?{aspectRatio:String(aspect),maxWidth:(57*aspect)+'vh'}:{}}><video src={url||undefined} playsInline/><canvas width="1080" height="1920"/>{!file&&<div className="empty">Your voice.<em>Your captions.</em></div>}</div>
- {file&&<div className="note">{previewInfo} {!proxy&&<button title="Use if playback stutters or audio is missing" onClick={()=>openFile(file,true)}>Use lighter preview</button>}</div>}
+ {file&&<div className="note">{previewInfo} {!previewOnly&&!proxy&&<button title="Use if playback stutters or audio is missing" onClick={()=>openFile(file,true)}>Use lighter preview</button>}</div>}
  <input id="seek" type="range" aria-label="Seek" min="0" max={duration} step=".001" onChange={e=>video().currentTime=+e.target.value}/><div className="row"><button id="play" disabled={!file} onClick={()=>video().paused?video().play():video().pause()}/><span id="clock" className="push"/></div></section>
  <section><small>02 / APPEARANCE</small><h2>Caption style</h2>
  <div className="pair">

@@ -2,7 +2,8 @@
   "private": true,
   "scripts": {
     "build": "esbuild studio.tsx --bundle --minify --outfile=app.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:preview": "npm run typecheck && esbuild studio.tsx --bundle --minify --define:STATIC_PREVIEW=true --outfile=dist/app.js && node -e \"require('fs').copyFileSync('index.html','dist/index.html')\""
   },
   "dependencies": {
     "react": "18.3.1",
