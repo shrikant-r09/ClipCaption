@@ -1,4 +1,4 @@
-import io, shutil
+import io, shutil, projects
 import base64, json, math, os, subprocess, tempfile, threading, webbrowser
 from pathlib import Path
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -93,14 +93,17 @@ class Handler(BaseHTTPRequestHandler):
         name,mime=assets[self.path]
         self.reply((ROOT/name).read_bytes(),mime)
     def do_POST(self):
-        if self.headers.get('Origin')!=URL or self.path not in ('/draft','/render','/animate','/source-export','/preview'): return self.send_error(403)
+        if self.headers.get('Origin')!=URL or not self.path.startswith("/workspace/") and self.path not in ('/draft','/render','/animate','/source-export','/preview'): return self.send_error(403)
         size=int(self.headers.get('Content-Length',0))
         if not 0<size<=2_350_000_000: return self.send_error(413)
-        try: execute(self.path,self.rfile,size,self.reply)
+        try:
+            if self.path.startswith("/workspace/"):projects.handle(self,size)
+            else:execute(self.path,self.rfile,size,self.reply)
         except Exception as e: self.reply(str(e).encode(),'text/plain',400)
 
 if __name__=='__main__':
     server=ThreadingHTTPServer(('127.0.0.1',8765),Handler)
+    threading.Thread(target=projects.cleanup,daemon=True).start()
     print(URL,flush=True)
     if not os.getenv('CC_TEST'): webbrowser.open(URL)
     server.serve_forever()

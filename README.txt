@@ -7,3 +7,7 @@ Auto detects the dominant language and checks shorter sections for changes. Oran
 Paste your script preserves words, case and punctuation. Sync script to audio compares the script with the draft, reuses matching times and estimates unmatched passages. Whitespace and line breaks are reformatted. Review the timing before export.
 Word by word reveals each word at its start time. Picked word keeps one starred word accented per line. Stars are saved with words. Rise, Fade and Pop are available in preview and MP4. Restart Start.cmd after updating.
 Direct playback is tried first. Use lighter preview if audio is missing or playback stutters. The last proxy is cached in this tab. Clips up to 2 GB and 90 seconds. Match source keeps dimensions and frame timing for regular SDR clips, encodes H.264 CRF 16 and copies AAC audio. Other audio is encoded as AAC. Captions animate at 30 Hz. FFprobe required. HDR preservation unsupported.
+
+Local projects
+
+Use Start.cmd for username/password accounts and My projects. Click Save project after editing. Projects store video copies and settings in local-data. Never publish this directory. Account separation applies inside the app only. Files are not encrypted. No password recovery or cloud sync. Opening or saving resets the 30-day inactivity timer. Cleanup runs at startup and every ten minutes while running. Delete removes the stored copy and settings. Optional Google fonts may need reloading. Static preview and the optional FastAPI adapter do not provide accounts. Run python test_projects.py to test local persistence.

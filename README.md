@@ -55,7 +55,7 @@ Hindi and Hinglish use different prompts with the same Hindi decoder. The writin
 
 | Output | What you get |
 | --- | --- |
-| Words JSON | Editable words, timings and stars. Reload alongside the same video. Styles are session-only. |
+| Words JSON | Editable words, timings and stars. Reload alongside the same video. Save project to keep styles. |
 | SRT | Grouped, timed subtitles without fonts, highlights or animation. |
 | MP4 · Match source | Burned-in captions with source dimensions and frame timing for regular SDR clips. Video is re-encoded as H.264 at CRF 16. |
 | MP4 · Vertical | A padded 1080 × 1920 video at 30 fps, encoded as H.264 at CRF 18. |
@@ -91,3 +91,7 @@ The build bundles `studio.tsx` into `app.js` with esbuild. The strict type check
 To use FastAPI, install `fastapi` and `uvicorn`, stop the default server and run `python -m uvicorn api:app --host 127.0.0.1 --port 8765`.
 
 The repository uses an allowlist in `.gitignore`. Add new source paths there before staging. Keep personal clips, transcripts, model files and exports outside version control.
+
+Local projects
+
+Use Start.cmd for username/password accounts and My projects. Click Save project after editing. Projects store video copies and settings in local-data. Never publish this directory. Account separation applies inside the app only. Files are not encrypted. No password recovery or cloud sync. Opening or saving resets the 30-day inactivity timer. Cleanup runs at startup and every ten minutes while running. Delete removes the stored copy and settings. Optional Google fonts may need reloading. Static preview and the optional FastAPI adapter do not provide accounts. Run python test_projects.py to test local persistence.
