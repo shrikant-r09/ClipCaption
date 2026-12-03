@@ -1,0 +1,342 @@
+import React from 'react'
+import {createRoot} from 'react-dom/client'
+type Word={t:string,a:number,b:number,p?:number,review?:boolean,focus?:boolean}
+let words:Word[]=[], file:File, url='', selected=-1, style='Outlined', lang='Auto',quality='Local default',hints='',script='',paste=false,report:any=null,color='#baff72',size=76,pos=72,busy='',error='',duration=0
+const root=createRoot(document.getElementById('root')!)
+const video=()=>document.querySelector('video')!
+const art=document.createElement('canvas')
+art.width=1080;art.height=1920
+const ctx=art.getContext('2d')!
+const presets=[
+ // name, display, supporting, accent, treatment
+ ['Plain','Segoe UI','Segoe UI','#ffffff','Bar'],
+ ['Outlined','Segoe UI','Segoe UI','#ffffff','Outline'],
+ ['Karaoke','Segoe UI','Segoe UI','#baff72','Outline'],
+ ['Editorial','Playfair Display','Montserrat','#ffdc99','Underline'],
+ ['Modern','Poppins','Lato','#91e6ff','Pill'],
+ ['Minimal','Roboto','Lora','#ffffff','Bar'],
+ ['Punch','Anton','Work Sans','#ffea43','Outline'],
+ ['Poster','Bebas Neue','Open Sans','#ff996e','Block'],
+ ['Vintage','Fraunces','Mulish','#ffe0ad','Cocoa'],
+ ['Travel','Josefin Sans','PT Serif','#93ffda','Underline'],
+ ['Playful','Pacifico','Montserrat','#ffb2e5','Glow'],
+ ['Signature','Sacramento','Alice','#ffd9fa','Bar'],
+ ['Neon','Impact','Arial','#60fff2','Glow'],
+ ['Typewriter','Consolas','Georgia','#ffe992','Block']
+]
+const substitutes:Record<string,string>={
+ 'Playfair Display':'Georgia',Montserrat:'Arial',Poppins:'Segoe UI',Lato:'Calibri',Roboto:'Arial',Lora:'Cambria',
+ Anton:'Impact','Work Sans':'Calibri','Bebas Neue':'Impact','Open Sans':'Segoe UI',Fraunces:'Georgia',Mulish:'Trebuchet MS',
+ 'Josefin Sans':'Trebuchet MS','PT Serif':'Cambria',Pacifico:'Segoe Script',Sacramento:'Segoe Script',Alice:'Georgia'
+}
+const fonts=[...new Set([...Object.keys(substitutes),...Object.values(substitutes),'Consolas','Nirmala UI','Arial Black','Verdana'])]
+const ready=new Set<string>()
+let display='Segoe UI',bodyFont='Segoe UI',effect='Outline',mode='Picked word',reveal=true,motion='Rise',limit=4
+function family(f:string){return ready.has(f)?f:substitutes[f]||f}
+function font(f:string,hero:boolean,px=size){
+ const n=family(f),weight=['Anton','Bebas Neue','Impact','Pacifico','Alice'].includes(n)?400:style=='Plain'?500:hero?800:700
+ return weight+' '+Math.round(px*(hero&&display!==bodyFont?(n=='Sacramento'?1.42:1.14):1))+'px "'+n+'","Nirmala UI",sans-serif'
+}
+function preset(p:string[]){
+ ;[style,display,bodyFont,color,effect]=p
+ if(style==='Karaoke')mode='Follow speech'
+ if(mode==='Picked word'&&color==='#ffffff')color='#baff72'
+ update()
+}
+async function loadPair(){
+ await run('Loading selected fonts…',async()=>{
+ for(const f of new Set([display,bodyFont])){
+  if(!substitutes[f]||ready.has(f))continue
+  const weight=['Anton','Bebas Neue','Pacifico','Sacramento','Alice'].includes(f)?400:700
+  const link=document.createElement('link');link.rel='stylesheet';link.referrerPolicy='no-referrer'
+  link.href='https://fonts.googleapis.com/css2?family='+encodeURIComponent(f)+':wght@'+weight+'&display=block'
+  try{
+   await Promise.race([new Promise<void>((resolve,reject)=>{
+    link.onerror=reject
+    link.onload=async()=>{
+     try{
+      const faces=Array.from(document.fonts).filter(face=>face.family.replace(/["']/g,'')===f)
+      if(!faces.length)throw Error()
+      await Promise.all(faces.map(face=>face.load()));resolve()
+     }catch(e){reject(e)}
+    }
+    document.head.append(link)
+   }),new Promise((_,no)=>setTimeout(()=>no(Error()),20000))])
+   ready.add(f)
+  }catch{link.remove();throw Error(f+' unavailable. Using '+family(f)+'.')}
+ }
+ })
+}
+function slot(w:Word){
+ return Math.min(890,Math.max(...[false,true].map(h=>{
+   ctx.font=font(h?display:bodyFont,h)
+   const m=ctx.measureText(w.t)
+   return Math.max(m.width,m.actualBoundingBoxLeft+m.actualBoundingBoxRight)
+ }))+size*.18)
+}
+function groups(){
+ const result:Word[][]=[]
+ let g:Word[]=[],width=0
+ for(const w of words){
+   const n=slot(w)
+   if(!g.length||(mode==='Picked word'&&w.focus&&g.some(v=>v.focus))||g.length>=limit||width+n>890||w.a-g.at(-1)!.b>.35||/[.!?।]$/.test(g.at(-1)!.t)){
+     result.push(g=[]);width=0
+   }
+   g.push(w);width+=n+size*.23
+ }
+ return result
+}
+function scene(gs:Word[][],t:number){
+ const g=gs.find(g=>g[0].a<=t&&t<g.at(-1)!.b)
+ const active=g?.find(w=>w.a<=t&&t<w.b)
+ const steps=(g||[]).map(w=>{
+   const start=reveal?w.a:g![0].a,end=reveal?w.b:g!.at(-1)!.b
+   if(t<start)return -1
+   const first=Math.ceil(start*30),n=Math.min(6,Math.ceil(end*30)-first)
+   return motion==='None'||n<3?1:Math.min(1,(Math.round(t*30)-first+1)/n)
+ })
+ return {g,active,steps,key:g?steps.join(',')+'/'+gs.indexOf(g)+'/'+(mode==='Follow speech'?words.indexOf(active!):-1):'-'}
+}
+function draw({g,active,steps}:ReturnType<typeof scene>){
+ ctx.clearRect(0,0,1080,1920)
+ if(!g)return
+ const gap=size*.23,y=pos*19.2
+ const widths=g.map(slot),width=widths.reduce((a,b)=>a+b)+gap*(g.length-1)
+ let x=(1080-width)/2
+ const box=(left:number,w:number,fill:string,r:number)=>{
+  ctx.beginPath();ctx.roundRect(left,y-size,w,size*2,r);ctx.fillStyle=fill;ctx.fill()
+ }
+ const panel=['Bar','Cocoa','Underline'].includes(effect)
+ const shown=steps.filter(v=>v>=0).length
+ if(panel&&shown)box(x-25,widths.slice(0,shown).reduce((a,b)=>a+b,0)+gap*(shown-1)+50,effect=='Cocoa'?'#49251ff2':'#10121bef',effect=='Cocoa'?size:16)
+ ctx.textBaseline='alphabetic';ctx.lineJoin='round';ctx.textAlign='center'
+ g.forEach((w,i)=>{
+   const u=steps[i]
+   if(u<0)return
+   const hero=mode==='Picked word'?!!w.focus:mode==='Follow speech'?w===active:i===0
+   const rest=(1-u)**3,center=x+widths[i]/2
+   ctx.save();ctx.globalAlpha=1-rest
+   const scale=motion==='Pop'?1-.32*rest+.055*Math.sin(Math.PI*u):1
+   ctx.translate(center,y+(motion==='Rise'?size*.44*rest:0))
+   ctx.scale(scale,scale);ctx.translate(-center,-y)
+   const badge=hero&&['Pill','Block'].includes(effect)
+   if(badge)box(x-gap*.42,widths[i]+gap*.84,color,effect=='Pill'?size*.6:5)
+   ctx.save()
+   ctx.font=font(hero?display:bodyFont,hero)
+   const m=ctx.measureText(w.t),ink=m.actualBoundingBoxLeft+m.actualBoundingBoxRight
+   ctx.translate(x+widths[i]/2,y)
+   ctx.scale(Math.min(1,(widths[i]-size*.16)/Math.max(1,ink)),Math.min(1,size*1.4/Math.max(1,m.actualBoundingBoxAscent+m.actualBoundingBoxDescent)))
+   const cx=(m.actualBoundingBoxLeft-m.actualBoundingBoxRight)/2,cy=(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2
+   if(!panel&&!badge){
+    ctx.strokeStyle='#101019';ctx.lineWidth=size*.14
+    if(hero&&effect=='Glow'){ctx.shadowColor=color;ctx.shadowBlur=size*.46*art.width/1080}
+    ctx.strokeText(w.t,cx,cy);ctx.shadowBlur=0
+   }
+   const rgb=color.slice(1).match(/../g)!.map(v=>parseInt(v,16))
+   ctx.fillStyle=badge?(rgb[0]*.299+rgb[1]*.587+rgb[2]*.114>145?'#101019':'white'):hero?color:'white'
+   ctx.fillText(w.t,cx,cy);ctx.restore()
+   if(hero&&effect=='Underline'){ctx.fillStyle=color;ctx.fillRect(x,y+size*.78,widths[i],size*.055)}
+   ctx.restore();x+=widths[i]+gap
+ })
+}
+
+const stripY=()=>Math.max(0,Math.min(1440,2*Math.round((pos*19.2-240)/2)))
+async function frames(){
+ const density=original&&highRes?2:1
+ art.width=1080*density;art.height=1920*density;ctx.setTransform(density,0,0,density,0,0)
+ try{
+ const strip=document.createElement('canvas');strip.width=1080*density;strip.height=480*density
+ const c=strip.getContext('2d')!
+ let bytes=0
+ const gs=groups(), out:[number,string][]=[]
+ let last=''
+ for(let i=0;i<Math.ceil(duration*30);i++){
+   const s=scene(gs,i/30)
+   if(s.key!==last){draw(s);c.clearRect(0,0,strip.width,strip.height);c.drawImage(art,0,-stripY()*density)
+     const png=strip.toDataURL().split(',')[1]
+     bytes+=png.length+32
+     if(bytes>349e6)throw Error('Animation too large. Try a shorter clip or choose None.')
+     out.push([0,png]);last=s.key
+     if(out.length%12===0)await new Promise(r=>setTimeout(r,0))
+   }
+   out.at(-1)![0]++
+ }
+ return out
+ }finally{art.width=1080;art.height=1920;last=''}
+}
+function srt(){
+ const stamp=(t:number)=>new Date(Math.round(t*1000)).toISOString().slice(11,23).replace('.',',')
+ return groups().map((g,i)=>[i+1,stamp(g[0].a)+' --> '+stamp(g.at(-1)!.b),g.map(w=>w.t).join(' ')].join('\n')).join('\n\n')+'\n'
+}
+function save(data:BlobPart,ext:string){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]))
+ a.download=file.name.replace(/\.[^.]+$/,'')+'-captions.'+ext;a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+}
+async function post(path:string,options:object,source=file){
+ const r=await fetch('/'+path,{method:'POST',body:new Blob([JSON.stringify({duration,...options}),'\n',source])})
+ if(r.status===403)throw Error('Restart the editor server with Start.cmd to enable the new export options.')
+ if(!r.ok)throw Error(await r.text())
+ return r
+}
+async function run(label:string,fn:()=>Promise<void>){
+ video().pause();busy=label;error='';update()
+ try{await fn()}catch(e){error=String(e)}
+ finally{busy='';update()}
+}
+const replace=()=>!words.length||confirm('Replace the current transcript? Save words first to keep your edits.')
+let original=true,aspect=9/16,previewInfo='',proxy=false
+let cached:{key:string,blob:Blob}|null=null,highRes=true
+async function fingerprint(f:File){
+ const hashes:string[]=[]
+ for(let i=0;i<f.size;i+=16e6){
+  const bytes=await f.slice(i,i+16e6).arrayBuffer()
+  hashes.push(Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).join('.'))
+ }
+ return hashes.join('/')
+}
+async function playable(blob:Blob,timeout:number){
+ const src=URL.createObjectURL(blob),v=document.createElement('video')
+ v.muted=true;v.preload='auto'
+ let timer
+ try{
+  await new Promise((resolve,reject)=>{
+   timer=setTimeout(()=>reject(Error('Preview timed out')),timeout)
+   v.onloadeddata=()=>v.videoWidth&&Number.isFinite(v.duration)&&v.duration>0?resolve(null):reject(Error('Video track unavailable'))
+   v.onerror=()=>reject(Error('Unsupported video codec'))
+   v.src=src
+  })
+  return {src,d:v.duration,w:v.videoWidth,h:v.videoHeight}
+ }catch(e){URL.revokeObjectURL(src);throw e}
+ finally{clearTimeout(timer);v.onloadeddata=null;v.onerror=null;v.removeAttribute('src');v.load()}
+}
+async function openFile(f:File,light=false){
+ if(!light&&!replace())return
+ await run('Checking direct playback…',async()=>{
+   if(f.size>2e9)throw Error('Choose a video under 2 GB.')
+   const start=performance.now()
+   let info=light?null:await playable(f,3500).catch(()=>null)
+   const converted=!info;let reused=false
+   if(!info){
+     busy='Building a lightweight playback copy locally. Export will use your original…';update()
+     const key=await fingerprint(f)
+     reused=cached?.key===key
+     const blob=reused?cached!.blob:await(await post('preview',{duration:90},f)).blob()
+     info=await playable(blob,15000)
+     cached={key,blob}
+   }
+   if(info.d>90.1){URL.revokeObjectURL(info.src);throw Error('Choose a video up to 90 seconds.')}
+   if(!light){
+     duration=Math.min(90,info.d);aspect=info.w/info.h;highRes=converted||Math.min(info.w/1080,info.h/1920)>1
+     words=[];selected=-1;lang='Auto';report=null;hints=''
+   }
+   URL.revokeObjectURL(url);url=info.src;file=f;proxy=converted
+   previewInfo=(reused?'Cached preview':proxy?'Lightweight preview':'Direct playback · '+info.w+' × '+info.h)+' · ready in '+((performance.now()-start)/1000).toFixed(2)+' s'
+ })
+}
+function choose(i:number){
+ selected=i;video().pause()
+ if(words[i])video().currentTime=Math.ceil(30*words[i].a)/30+.00001
+ update()
+}
+function invalid(){
+ return words.findIndex((w,i)=>!w.t.trim()||/\s/.test(w.t)||!Number.isFinite(w.a)||!Number.isFinite(w.b)||w.a<(words[i-1]?.b??0)||w.b>duration+.001||Math.ceil(w.a*30)>=Math.ceil(w.b*30))
+}
+function picker(accept:string,fn:(f:File)=>void){
+ const el=document.createElement('input');el.type='file';el.accept=accept;el.onchange=()=>el.files?.length&&fn(el.files[0]);el.click()
+}
+let gs:Word[][]=[],last='',prev=-1
+function tick(){
+ requestAnimationFrame(tick)
+ const v=video();if(!v)return
+ const t=v.currentTime,s=scene(gs,Math.floor(t*30+.0001)/30)
+ if(last!==s.key){
+   draw(s);const c=document.querySelector('canvas')!.getContext('2d')!
+   c.clearRect(0,0,1080,1920);c.drawImage(art,0,0,1080,1920);last=s.key
+ }
+ const idx=words.indexOf(s.active!)
+ if(prev!==idx||!document.querySelector('.live')&&idx>=0){
+  document.querySelector('.live')?.classList.remove('live')
+  const el=document.getElementById('word'+idx);el?.classList.add('live')
+  if(!v.paused)el?.scrollIntoView({block:'nearest'})
+  prev=idx
+ }
+ document.getElementById('clock')!.textContent=t.toFixed(2)+' / '+duration.toFixed(2)+' s'
+ ;(document.getElementById('seek') as HTMLInputElement).value=String(t)
+ document.getElementById('play')!.textContent=v.paused?'▶ Play':'Ⅱ Pause'
+}
+function update(){
+ gs=groups();last=''
+ const w=words[selected],bad=invalid(),disabled=!words.length||bad>=0
+ root.render(<fieldset disabled={!!busy}><header><strong>ClipCaption<em>.sn</em></strong><small>LOCAL STUDIO</small>
+ <button className="push" onClick={()=>picker('video/*',openFile)}>＋ Open video</button>
+ <button disabled={disabled} onClick={()=>save(srt(),'srt')}>↓ SRT</button>
+ <button className="primary" disabled={disabled} onClick={()=>run('Encoding MP4…',async()=>save(await(await post(original?'source-export':'animate',{frames:await frames(),top:stripY()})).blob(),'mp4'))}>↓ Export MP4</button></header>
+ <h1>{file?.name||'Caption studio'}</h1>
+ <p role="status" className={error?'error':''}>{busy||error|| (file?'Draft • Review words and timing before publishing.':'Open an MP4, MOV or WebM up to 90 seconds and 2 GB.')}</p>
+ <main><section><small>01 / SPEECH</small><h2>Transcript <span style={{color:'#8993a3'}}>· {words.length} words</span></h2>
+ <div className="row" style={{marginBottom:12}}>{['Auto-generate','Paste your script'].map((m,i)=><button key={m} aria-pressed={paste===!!i} className={paste===!!i?'chosen':''} onClick={()=>{paste=!!i;update()}}>{m}</button>)}</div>
+ {paste&&<label>Paste the spoken words in order<textarea aria-label="Narration script" rows={5} maxLength={8000} placeholder="Paste your script here…" style={{width:'100%',padding:12,font:'inherit',borderRadius:9,resize:'vertical'}} value={script} onChange={e=>{script=e.target.value;update()}}/>Up to 500 words. Wording stays yours. Timing is estimated and lines wrap to fit.</label>}
+ <div className="row"><select aria-label="Speech language" value={lang} onChange={e=>{lang=e.target.value;update()}}>{['Auto','English','Hindi','Hinglish','Marathi'].map(l=><option key={l}>{l}</option>)}</select>
+ <select aria-label="Speech model" value={quality} onChange={e=>{quality=e.target.value;update()}}><option>Local default</option><option value="Turbo">Large v3 Turbo</option></select>
+ <input aria-label="Optional spelling hints" placeholder="Optional names or terms, separated by commas" maxLength={120} value={hints} onChange={e=>{hints=e.target.value;update()}}/>
+ <button className="primary" disabled={!file||(paste&&!script.trim())} onClick={()=>replace()&&run(paste?'Aligning your script…':'Transcribing locally…',async()=>{
+ const draft=await(await post('draft',{lang,quality,hints,script:paste?script:''})).json();if(Array.isArray(draft)||(paste&&draft.matched==null))throw Error('Restart Start.cmd to update the speech server.');if(!draft.words.length)throw Error('No speech detected. Add words manually.')
+ report=draft;words=draft.words;choose(0)
+ })}>{paste?'Sync script to audio':'Generate captions'}</button></div>
+ {report?.matched!=null&&<p className={report.matched/report.total<.5?'error':'note'}>Script alignment · {report.matched}/{report.total} words matched the model draft. {report.matched/report.total<.5?'Low overlap. Check the script and review all timings.':'Review orange underlines for uncertain timings.'}</p>}
+ {report&&<details className="note"><summary>Detected {report.language} · {report.score}% language score · {report.model} {report.sections.some(s=>!s.count||s.score<75||s.used!==s.detected)?'⚠ Check sections':''}</summary>
+ {report.sections.map(s=><div key={s.start}>{s.start}s · {s.detected} {s.score}% · used {s.used} · {s.count} draft words</div>)}Language scores do not measure transcript accuracy.</details>}
+ {words.some(w=>w.review)&&<button onClick={()=>{let i=words.findIndex((w,i)=>w.review&&i>selected);if(i<0)i=words.findIndex(w=>w.review);choose(i);document.getElementById('word'+i)?.scrollIntoView({block:'nearest'})}}>Next flagged word · {words.filter(w=>w.review).length}</button>}
+ <div className="words">{!words.length?<><p>Generate a draft or load saved words. Select a word to jump to it and edit its timing.</p></>:words.map((w,i)=><button style={w.review?{borderBottom:'3px solid #ffad66'}:{}} id={'word'+i} className={selected===i?'chosen':''} key={i} onClick={()=>choose(i)}>{w.focus?'★ ':''}{w.t||'…'}</button>)}</div>
+ {w&&<div className="row" key={selected}><label style={{flex:2}}>Word {selected+1}<input value={w.t} onChange={e=>{w.t=e.target.value;delete w.p;update()}}/></label>
+ {(['a','b'] as const).map(k=><label key={k}>{k=='a'?'Start':'End'} (s)<input type="number" step=".001" value={Number.isFinite(w[k])?w[k]:''} onChange={e=>{w[k]=e.target.valueAsNumber;update()}}/></label>)}</div>}
+ {w&&<button aria-pressed={!!w.focus} className={w.focus?'chosen':''} onClick={()=>{
+ const enable=!w.focus
+ mode='Picked word'
+ if(enable){
+   for(const v of groups().find(g=>g.includes(w))||[])delete v.focus
+   if(color==='#ffffff')color='#baff72'
+ }
+ w.focus=enable;update()
+ }}>{w.focus?'★ Remove highlight':'☆ Highlight this word'}</button>}
+ {w&&<div className="note">{w.p!=null&&'Model word score '+Math.round(w.p*100)+'% · '}<button onClick={()=>{video().currentTime=Math.max(0,w.a-.4);video().play()}} disabled={bad>=0}>Replay context</button> {w.review&&<button onClick={()=>{w.review=false;update()}}>Mark reviewed</button>}</div>}
+ {bad>=0&&<p className="error">Check word {bad+1}. Use one word and a non-overlapping interval inside the clip covering at least one frame.</p>}
+ <div className="row"><button disabled={!file||bad>=0} onClick={()=>{
+ let a=w?w.b:Math.min(video().currentTime,Math.max(0,duration-.3)),b=Math.min(a+.3,words[selected+1]?.a??duration)
+ if(w&&b-a<.034){b=w.b;a=w.b=Math.round((w.a+b)*500)/1000}
+ words.splice(selected+1,0,{a,b,t:'word'});choose(selected+1)
+ }}>＋ Word</button><button disabled={!w} onClick={()=>{words.splice(selected,1);choose(Math.min(selected,words.length-1))}}>Remove</button></div>
+ </section><section><label>Export format<select className="wide" value={original?'source':'reel'} onChange={e=>{original=e.target.value==='source';update()}}><option value="source">Match source · size and fps</option><option value="reel">Reel · 1080 × 1920 · 30 fps</option></select></label>
+ <div id="screen" style={original?{aspectRatio:String(aspect),maxWidth:(57*aspect)+'vh'}:{}}><video src={url||undefined} playsInline/><canvas width="1080" height="1920"/>{!file&&<div className="empty">Your voice.<em>Your captions.</em></div>}</div>
+ {file&&<div className="note">{previewInfo} {!proxy&&<button title="Use if playback stutters or audio is missing" onClick={()=>openFile(file,true)}>Use lighter preview</button>}</div>}
+ <input id="seek" type="range" aria-label="Seek" min="0" max={duration} step=".001" onChange={e=>video().currentTime=+e.target.value}/><div className="row"><button id="play" disabled={!file} onClick={()=>video().paused?video().play():video().pause()}/><span id="clock" className="push"/></div></section>
+ <section><small>02 / APPEARANCE</small><h2>Caption style</h2>
+ <div className="pair">
+ <label>Reveal<select value={reveal?'Word by word':'Whole line'} onChange={e=>{reveal=e.target.selectedIndex===0;update()}}><option>Word by word</option><option>Whole line</option></select></label>
+ <label>Entrance<select value={motion} onChange={e=>{motion=e.target.value;update()}}>{['Rise','Pop','Fade','None'].map(v=><option key={v}>{v}</option>)}</select></label>
+ </div>
+ <label>Emphasis <select value={mode} onChange={e=>{mode=e.target.value;update()}}><option>Picked word</option><option>Follow speech</option><option>First word</option></select></label>
+ <div className="note">{mode==='Picked word'?'Select a transcript word, then click ☆ Highlight this word. Only starred words get emphasis, one per line.':'Choose Picked word to use your stars.'}</div>
+ <div className="gallery">{presets.map(p=><button aria-pressed={style===p[0]} key={p[0]} className={style===p[0]?'chosen':''} onClick={()=>preset(p)}>
+ <span style={{font:font(p[2],false,15),color:'white'}}>My <b style={{font:font(p[1],true,19),color:p[3]}}>Reel</b></span>{p[0]}</button>)}</div>
+ <div className="pair">{[display,bodyFont].map((v,i)=><label key={i}>{i?'Supporting font':'Display font'}
+ <select value={v} onChange={e=>{if(i)bodyFont=e.target.value;else display=e.target.value;update()}}>{fonts.map(f=><option key={f}>{f}</option>)}</select></label>)}</div>
+ <div className="note">Rendering with {family(display)} + {family(bodyFont)}. Missing Devanagari glyphs use Nirmala UI.</div>
+ {(family(display)!=display||family(bodyFont)!=bodyFont)&&<button className="wide" onClick={loadPair}>Load selected Google Fonts ↗</button>}
+ <div className="pair">
+ <label>Treatment<select value={effect} onChange={e=>{effect=e.target.value;update()}}>{['Outline','Bar','Pill','Block','Underline','Cocoa','Glow'].map(l=><option key={l}>{l}</option>)}</select></label>
+ <label>Accent<input type="color" style={{padding:3,height:38}} value={color} onChange={e=>{color=e.target.value;update()}}/></label>
+ <label>Words per line<select value={limit} onChange={e=>{limit=+e.target.value;update()}}>{[1,2,3,4,5,6].map(n=><option key={n} value={n}>Up to {n}</option>)}</select></label></div>
+
+ <label>Text size · {size} px<input type="range" min="44" max="110" value={size} onChange={e=>{size=+e.target.value;update()}}/></label>
+ <label>Vertical position · {pos}%<input type="range" min="10" max="90" value={pos} onChange={e=>{pos=+e.target.value;update()}}/></label>
+ <p>{original?'Source size and frame rate · high-quality H.264 SDR':'1080 × 1920 · 30 fps · fit with black bars'}<br/>Caption animation · 30 updates/sec</p></section></main>
+ <footer><button disabled={disabled} onClick={()=>save(JSON.stringify(words),'json')}>Save words</button>
+ <button disabled={!file} onClick={()=>replace()&&picker('.json',f=>run('Loading…',async()=>{
+ const a=JSON.parse(await f.text());if(!Array.isArray(a)||!a.length||a.some(w=>typeof w.t!='string'||!Number.isFinite(w.a)||!Number.isFinite(w.b)))throw Error('Invalid word file.')
+ report=null;if(a.some(v=>v.focus))mode='Picked word';words=a;choose(0)
+ }))}>Load words</button> Save word timings before closing. Style settings are session-only.</footer></fieldset>)
+}
+update();tick()
+

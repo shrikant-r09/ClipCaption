@@ -1,0 +1,20 @@
+# Only track reviewed project files. Add new source paths below.
+/*
+!/api.py
+!/app.js
+!/index.html
+!/Install-Turbo.cmd
+!/package.json
+!/README.txt
+!/script_align.py
+!/server.py
+!/speech.py
+!/Start.cmd
+!/studio.tsx
+!/test_script.py
+!/.gitignore
+!/package-lock.json
+!/README.md
+!/requirements.txt
+!/vercel.json
+!/tsconfig.json
