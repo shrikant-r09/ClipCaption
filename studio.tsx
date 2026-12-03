@@ -269,16 +269,65 @@ function tick(){
  ;(document.getElementById('seek') as HTMLInputElement).value=String(t)
  document.getElementById('play')!.textContent=v.paused?'▶ Play':'Ⅱ Pause'
 }
-type Card={id:string,title:string,expires:number,rev:number}
-let page='home',account=previewOnly?null:JSON.parse(sessionStorage.getItem('cc-account')||'null'),cards:Card[]=[]
+type Card={fingerprint?:string,id:string,title:string,expires:number,rev:number}
+let page='home',account=JSON.parse(sessionStorage.getItem('cc-account')||'null'),cards:Card[]=[]
 let projectId='',revision=0,title='',saved='',returnEditor=false
-const policy='Finished editing? Export your work and delete the project to free space. After 30 days without opening or saving, the system removes the project and its stored video copy. If the app is off, cleanup runs at next launch. Originals and downloads stay untouched.'
+const policy=previewOnly?'Cloud projects store your script, captions and settings. Keep your original video and select it again to resume. Delete finished projects. Projects expire after 30 days without opening or saving.':'Finished editing? Export your work and delete the project to free space. After 30 days without opening or saving, the system removes the project and its stored video copy. If the app is off, cleanup runs at next launch. Originals and downloads stay untouched.'
 function state(){
  return {title,filename:file?.name,words,style,lang,quality,hints,script,paste,color,size,pos,display,bodyFont,effect,mode,reveal,motion,limit,original}
 }
 const dirty=()=>!!file&&JSON.stringify(state())!==saved
 window.addEventListener('beforeunload',e=>{if(dirty()){e.preventDefault();e.returnValue=true}})
+const endpoint='https://bvwlrfwxtyomryddqsaf.supabase.co'
+const publishable='sb_publishable_SOODIHy_YY74jVUI-Y8uIA_gVsKO2Uc'
+if(previewOnly&&location.hash){
+ const fragment=new URLSearchParams(location.hash.slice(1))
+ if(fragment.has('access_token')||fragment.has('error')){
+  history.replaceState(null,'',location.pathname)
+  page='login';error=fragment.has('error')?'Confirmation link expired or invalid.':'Email confirmed. Log in to continue.'
+ }
+}
+async function cloud(action:string,q:any,media?:File){
+ async function api(path:string,method:string,body?:unknown){
+  const headers:Record<string,string>={apikey:publishable,'Content-Type':'application/json'}
+  if(account) headers.Authorization='Bearer '+account.token
+  if(path.startsWith('/rest'))headers.Prefer='return=representation'
+  const r=await fetch(endpoint+path,{method,headers,body:JSON.stringify(body)})
+  const text=await r.text(),data=text?JSON.parse(text):{}
+  if(!r.ok){
+   if(r.status===401){account=null;sessionStorage.removeItem('cc-account')}
+   throw Error(data.msg||data.message||data.error_description||'Supabase request failed')
+  }
+  return data
+ }
+ if(action==='signup'||action==='login'){
+  const path=action==='signup'?'signup?redirect_to='+encodeURIComponent(location.origin):'token?grant_type=password'
+  const a=await api('/auth/v1/'+path,'POST',{email:q.name.trim(),password:q.password})
+  if(!a.access_token){page='login';throw Error('Check your email for a confirmation link, then log in.')}
+  return Response.json({name:a.user.email,token:a.access_token})
+ }
+ if(action==='logout'){
+  await api('/auth/v1/logout?scope=local','POST')
+  return Response.json({})
+ }
+ const table='/rest/v1/caption_projects'
+ if(action==='list'){
+  const rows=await api(table+'?select=id,title,touched,rev,fingerprint&order=touched.desc','GET')
+  return Response.json(rows.map((c:any)=>({...c,expires:Date.parse(c.touched)/1000+30*86400})))
+ }
+ const row=table+'?id=eq.'+encodeURIComponent(q.id)+'&rev=eq.'+q.rev
+ let rows
+ if(action==='open')rows=await api(row,'PATCH',{touched:new Date().toISOString()})
+ else if(action==='delete')rows=await api(row,'DELETE')
+ else if(action==='save'){
+  const data={state:q.state,title:q.state.title}
+  rows=media?await api(table,'POST',{...data,fingerprint:await fingerprint(media)}):await api(row,'PATCH',data)
+ }else throw Error('Unknown project action')
+ if(!rows.length)throw Error('Project expired or changed. Reload My projects or save a copy.')
+ return Response.json(rows[0])
+}
 async function request(action:string,data:object={},media?:File){
+ if(previewOnly)return cloud(action,data,media)
  const r=await fetch('/workspace/'+action,{method:'POST',headers:{Authorization:account?.token||''},body:new Blob([JSON.stringify(data)+'\n',...(media?[media]:[])])})
  if(!r.ok){
   if(r.status===401){account=null;sessionStorage.removeItem('cc-account')}
@@ -302,16 +351,18 @@ function leave(){
 }
 async function persist(copy=false){
  if(!account){returnEditor=true;navigate('login');return}
- await run('Saving locally…',async()=>{
+ await run('Saving project…',async()=>{
    const data=state()
    const result=await(await request('save',{id:copy?'':projectId,rev:copy?0:revision,state:data},copy||!projectId?file:undefined)).json()
    projectId=result.id;revision=result.rev;saved=JSON.stringify(data)
  })
 }
-async function reopen(card:Card){
+async function reopen(card:Card,clip?:File){
+ if(previewOnly&&!clip){picker('video/*',f=>reopen(card,f));return}
  await run('Opening saved project…',async()=>{
+  if(clip&&await fingerprint(clip)!==card.fingerprint)throw Error('Choose the original video used for this project.')
   const {state:s,rev}=await(await request('open',card)).json()
-  const blob=await(await request('video',card)).blob()
+  const blob=clip??await(await request('video',card)).blob()
   await openFile(new File([blob],s.filename))
   if(error)throw Error(error)
   ;({title,words,style,lang,quality,hints,script,paste,color,size,pos,display,bodyFont,effect,mode,reveal,motion,limit,original}=s)
@@ -322,11 +373,11 @@ function pages(){
  const auth=page==='login'||page==='signup',signup=page==='signup'
  root.render(<fieldset disabled={!!busy}><header><strong>ClipCaption<em>.sn</em></strong><small>{previewOnly?'WEB PREVIEW':'LOCAL STUDIO'}</small>
  <button className="push" onClick={()=>navigate(returnEditor?'editor':'home')}>{returnEditor?'Back to editor':'Home'}</button>
- {!previewOnly&&!returnEditor&&(account?<><button onClick={projects}>My projects</button><button onClick={()=>run('Signing out…',async()=>{await request('logout');sessionStorage.removeItem('cc-account');location.replace(location.pathname)})}>Log out</button></>:<><button onClick={()=>navigate('login')}>Log in</button><button onClick={()=>navigate('signup')}>Sign up</button></>)}</header>
+ {!returnEditor&&(account?<><button onClick={projects}>My projects</button><button onClick={()=>run('Signing out…',async()=>{await request('logout');sessionStorage.removeItem('cc-account');location.replace(location.pathname)})}>Log out</button></>:<><button onClick={()=>navigate('login')}>Log in</button><button onClick={()=>navigate('signup')}>Sign up</button></>)}</header>
  {(busy||error)&&<p role="status" className={error?'error':''}>{busy||error}</p>}
  {page==='home'&&<><div className="hero"><div><small>CAPTION EDITOR / REELS + SHORTS</small><h1>Every word.<br/><em>Your emphasis.</em></h1>
- <p>{previewOnly?'Try styling your captions in this browser. Accounts, saved projects, transcription and MP4 export require the Windows app.':'Turn speech or a script into animated captions. Pick the words that stand out and export at your original resolution.'}</p>
- <div className="row"><button className="primary" onClick={()=>navigate('editor')}>Start a project →</button>{!previewOnly&&<button onClick={projects}>My projects</button>}</div></div>
+ <p>{previewOnly?'Try styling your captions in this browser. Save edits online. Transcription and MP4 export require the Windows app.':'Turn speech or a script into animated captions. Pick the words that stand out and export at your original resolution.'}</p>
+ <div className="row"><button className="primary" onClick={()=>navigate('editor')}>Start a project →</button>{<button onClick={projects}>My projects</button>}</div></div>
  <div className="poster"><small>01 / PICKED WORD</small><div>Make it<br/><i>yours.</i></div><small>● ━━━━━━━ 00:04</small></div></div>
  <div className="cards">{['01   Bring your clip','02   Edit each word','03   Style & export'].map((x,i)=><section key={x}><strong>{x}</strong><p>{['Up to 90 seconds and 2 GB.','Adjust timing and star a keyword.','14 presets and three entrances.'][i]}</p></section>)}</div></>}
  {auth&&<form className="auth" key={page} onSubmit={e=>{e.preventDefault();const fields=new FormData(e.currentTarget)
@@ -334,15 +385,15 @@ function pages(){
  account=await(await request(page,Object.fromEntries(fields))).json()
  sessionStorage.setItem('cc-account',JSON.stringify(account))
  if(returnEditor){returnEditor=false;page='editor'}else await dashboard()
- })}}><small>ON THIS COMPUTER</small><h1>{signup?'Create an account':'Welcome back'}</h1>
- <label>Username<input name="name" required minLength={3} maxLength={32} autoComplete="username"/></label>
+ })}}><small>{previewOnly?'CLOUD ACCOUNT':'ON THIS COMPUTER'}</small><h1>{signup?'Create an account':'Welcome back'}</h1>
+ <label>{previewOnly?'Email':'Username'}<input type={previewOnly?'email':'text'} name="name" required minLength={3} maxLength={previewOnly?254:32} autoComplete="username"/></label>
  <label>Password<input name="password" type="password" required minLength={10} maxLength={128} autoComplete={signup?'new-password':'current-password'}/></label>
- <p>Use letters, numbers, underscores or hyphens for your username. Choose a unique password of at least 10 characters. Local accounts have no password recovery.</p>
+ {previewOnly?<p>Use at least 10 characters. Email confirmation is currently limited to approved team addresses. Windows accounts are separate.</p>:<p>Use letters, numbers, underscores or hyphens for your username. Choose a unique password of at least 10 characters. Local accounts have no password recovery.</p>}
  <button className="primary wide">{signup?'Sign up':'Log in'}</button><button type="button" className="wide" onClick={()=>navigate(signup?'login':'signup')}>{signup?'Already registered? Log in':'Create an account'}</button></form>}
  {page==='projects'&&account&&<><div className="row"><h1>My projects · {account.name}</h1><button className="primary push" onClick={()=>navigate('editor')}>＋ New project</button></div>
  <p className="policy">{policy}</p>{!cards.length&&<p>No saved projects yet. Open a video and choose Save project.</p>}
- <div className="cards">{cards.map(c=><section key={c.id}><small>LOCAL PROJECT</small><h2>{c.title}</h2><p>Expires {new Date(c.expires*1000).toLocaleString()}</p><div className="row"><button onClick={()=>reopen(c)}>Continue editing</button><button className="error" onClick={()=>confirm('Permanently delete “'+c.title+'” and its stored video copy?')&&run('Deleting…',async()=>{await request('delete',c);await dashboard()})}>Delete</button></div></section>)}</div></>}
- {!previewOnly&&page!=='projects'&&<p className="policy">{policy}</p>}</fieldset>)
+ <div className="cards">{cards.map(c=><section key={c.id}><small>{previewOnly?'CLOUD PROJECT':'LOCAL PROJECT'}</small><h2>{c.title}</h2><p>Expires {new Date(c.expires*1000).toLocaleString()}</p><div className="row"><button onClick={()=>reopen(c)}>{previewOnly?'Choose original & edit':'Continue editing'}</button><button className="error" onClick={()=>confirm('Permanently delete “'+c.title+(previewOnly?'”?':'” and its stored video copy?'))&&run('Deleting…',async()=>{await request('delete',c);await dashboard()})}>Delete</button></div></section>)}</div></>}
+ {page!=='projects'&&<p className="policy">{policy}</p>}</fieldset>)
 }
 
 
@@ -352,14 +403,14 @@ function update(){
  const w=words[selected],bad=invalid(),disabled=!words.length||bad>=0
  root.render(<fieldset disabled={!!busy}><header><strong>ClipCaption<em>.sn</em></strong><small>{previewOnly?'WEB PREVIEW':'LOCAL STUDIO'}</small>
  <button onClick={leave}>{account?'← My projects':'← Home'}</button>
- {!previewOnly&&<button disabled={!file||bad>=0||!title.trim()} onClick={()=>persist()}>{account?'Save project':'Log in to save'}</button>}
+ {<button disabled={!file||bad>=0||!title.trim()} onClick={()=>persist()}>{account?'Save project':'Log in to save'}</button>}
  {projectId&&<button disabled={bad>=0||!title.trim()} onClick={()=>persist(true)}>Save copy</button>}
  <button className="push" onClick={()=>picker('video/*',openFile)}>＋ Open video</button>
  <button disabled={disabled} onClick={()=>save(srt(),'srt')}>↓ SRT</button>
  <button className="primary" disabled={previewOnly||disabled} onClick={()=>run('Encoding MP4…',async()=>save(await(await post(original?'source-export':'animate',{frames:await frames(),top:stripY()})).blob(),'mp4'))}>↓ Export MP4</button></header>{previewOnly&&<p role="note" style={{padding:"0 16px"}}>Open a playable MP4 and load its saved words JSON to edit captions. Automatic captions, script sync, lighter previews and MP4 export require the local app.</p>}
  <h1>{file?.name||'Caption studio'}</h1>
  <p role="status" className={error?'error':''}>{busy||error|| (file?'Draft • Review words and timing before publishing.':'Open an MP4, MOV or WebM up to 90 seconds and 2 GB.')}</p>
- {file&&!previewOnly&&<div className="row"><label>Project name<input maxLength={100} value={title} onChange={e=>{title=e.target.value;update()}}/></label><small>{dirty()?'UNSAVED':'SAVED LOCALLY'}</small><details><summary>30-day retention</summary><p>{policy}</p></details></div>}
+ {file&&<div className="row"><label>Project name<input maxLength={100} value={title} onChange={e=>{title=e.target.value;update()}}/></label><small>{dirty()?'UNSAVED':previewOnly?'SAVED ONLINE':'SAVED LOCALLY'}</small><details><summary>30-day retention</summary><p>{policy}</p></details></div>}
  <main><section><small>01 / SPEECH</small><h2>Transcript <span style={{color:'#8993a3'}}>· {words.length} words</span></h2>
  <div className="row" style={{marginBottom:12}}>{['Auto-generate','Paste your script'].map((m,i)=><button key={m} aria-pressed={paste===!!i} className={paste===!!i?'chosen':''} onClick={()=>{paste=!!i;update()}}>{m}</button>)}</div>
  {paste&&<label>Paste the spoken words in order<textarea aria-label="Narration script" rows={5} maxLength={8000} placeholder="Paste your script here…" style={{width:'100%',padding:12,font:'inherit',borderRadius:9,resize:'vertical'}} value={script} onChange={e=>{script=e.target.value;update()}}/>Up to 500 words. Wording stays yours. Timing is estimated and lines wrap to fit.</label>}
@@ -422,7 +473,7 @@ function update(){
  <button disabled={!file} onClick={()=>replace()&&picker('.json',f=>run('Loading…',async()=>{
  const a=JSON.parse(await f.text());if(!Array.isArray(a)||!a.length||a.some(w=>typeof w.t!='string'||!Number.isFinite(w.a)||!Number.isFinite(w.b)))throw Error('Invalid word file.')
  report=null;if(a.some(v=>v.focus))mode='Picked word';words=a;choose(0)
- }))}>Load words</button> Word files exclude styles. Local projects keep your style settings.</footer></fieldset>)
+ }))}>Load words</button> Word files exclude styles. Saved projects keep your style settings.</footer></fieldset>)
 }
 update();tick();if(location.search==='?projects'&&account)projects()
 
