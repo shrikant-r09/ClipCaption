@@ -2,26 +2,16 @@
 <style>
 *{box-sizing:border-box}body{margin:auto;background:#101216;color:#f4f6fa;font:15px 'Segoe UI',sans-serif;max-width:1500px;padding:0 4vw;color-scheme:dark}header,footer,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{padding:18px 0;border-bottom:1px solid #32363e}strong{font-size:22px;letter-spacing:-1px}em,small{color:#baff72;font-style:normal}small{letter-spacing:1.6px;font-size:11px;font-weight:700}p,label,footer{color:#adb4c1;font-size:14px;line-height:1.55}button,input,select{font:inherit;background:#272c34;color:inherit;border:1px solid #3a414b;border-radius:9px;padding:10px 13px}button,select{cursor:pointer}button:hover{border-color:#baff72}button:disabled{opacity:.45;cursor:default}.primary,.live{background:#baff72!important;color:#171e12;font-weight:650}.chosen{border-color:#baff72;color:#baff72;background:#273325}.push{margin-left:auto}main{display:grid;grid-template-columns:1.35fr 1fr .8fr;gap:16px}section{min-width:0;background:#191d23;border:1px solid #30353e;border-radius:16px;padding:20px}h2{font-size:19px;margin:8px 0 18px}h1{font-size:23px;overflow-wrap:anywhere;margin:20px 0 4px}#screen{position:relative;aspect-ratio:9/16;max-width:32vh;margin:auto;background:black;border-radius:12px;overflow:hidden}video,canvas{width:100%;height:100%;position:absolute;object-fit:contain}canvas{pointer-events:none}.empty{display:grid;place-content:center;text-align:center;background:linear-gradient(145deg,#322354,#123c42);height:100%;position:relative;font-size:clamp(20px,3.6vh,42px);font-weight:800}.words{max-height:38vh;overflow:auto;margin:16px 0;border-block:1px solid #343a43;padding:12px 0}.words button{padding:5px 7px;margin:2px;background:transparent}.wide,input{width:100%}label{display:block;margin:12px 0}input{margin-top:5px;color:white;accent-color:#baff72}input[type=range]{padding:0}.row label{flex:1;min-width:85px}.preset{width:100%;margin-bottom:9px;text-align:left;font-size:18px;padding:14px}footer{margin:15px 0}.error{color:#ffaf95}fieldset{padding:0;margin:0;border:none;min-width:0}@media(max-width:950px){main{grid-template-columns:1fr 1fr}}@media(max-width:650px){main{display:block}section{margin-bottom:12px}}
 .cc-brand{width:clamp(146px,18vw,196px);height:auto;display:block}
-#cc-intro{display:none}
-@media(prefers-reduced-motion:no-preference){
- .cc-opening #cc-intro{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:#101019;animation:cc-exit .55s 3s ease both}
- #cc-intro svg{width:min(82vw,880px,320vh);overflow:visible}
- .cc-opening #root{animation:cc-page .55s 3s ease backwards}
- #cc-line{stroke-dasharray:1;animation:cc-draw .9s ease-in-out backwards}
- #cc-intro .play{transform-origin:206px 157px;animation:cc-pop .55s .65s ease-out backwards}
- #cc-intro .cut{animation:cc-cut .42s .78s ease-out backwards}
- #cc-intro .clip,#cc-intro .caption{transform-box:fill-box;animation:cc-word .53s 1.15s ease-out backwards}
- #cc-intro .caption{animation-delay:1.67s}
- #cc-intro .dot{animation:cc-in .22s 2.2s backwards}
- #cc-intro .sn{animation:cc-in .3s 2.3s backwards}
-}
-@keyframes cc-draw{from{stroke-dashoffset:1}}
-@keyframes cc-pop{from{opacity:0;transform:scale(.8)}70%{transform:scale(1.03)}}
-@keyframes cc-cut{from{opacity:0;transform:translateX(20px)}}
-@keyframes cc-word{0%{clip-path:inset(0 100% 0 0) fill-box;fill:#baff72}70%{clip-path:inset(0) fill-box;fill:#baff72}100%{clip-path:inset(0) fill-box;fill:#f8f9fc}}
+#cc-intro{position:fixed;inset:0;z-index:99999;background:#0e1010;cursor:pointer}
+#cc-intro video{width:100%;height:100%;object-fit:contain;display:block}
+#cc-intro button{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));left:20px;font:500 14px system-ui}
+html.cc-opening{overflow:hidden}
+.cc-opening #root{visibility:hidden}
+.cc-reveal #cc-intro{pointer-events:none;animation:cc-out .55s ease both}
+.cc-reveal #root{animation:cc-in .55s ease both}
+@keyframes cc-out{to{opacity:0}}
 @keyframes cc-in{from{opacity:0}}
-@keyframes cc-exit{to{opacity:0;visibility:hidden}}
-@keyframes cc-page{from{opacity:0;visibility:hidden}}
+@media(prefers-reduced-motion:reduce){.cc-reveal #root{animation:none}#cc-intro{display:none}}
 </style>
 <!-- Shared Figma outlines, independent of the intro lifecycle. -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -34,33 +24,50 @@
 <path id="cc-sn" d="M951.755 156.71H933.715C933.621 155.598 933.23 154.639 932.543 153.834C931.857 153.029 930.969 152.413 929.88 151.987C928.815 151.537 927.631 151.312 926.329 151.312C924.648 151.312 923.204 151.62 921.997 152.236C920.789 152.851 920.197 153.727 920.221 154.864C920.197 155.669 920.541 156.414 921.251 157.101C921.985 157.787 923.393 158.32 925.477 158.699L936.556 160.688C942.143 161.705 946.298 163.422 949.021 165.837C951.767 168.228 953.152 171.436 953.175 175.46C953.152 179.343 951.992 182.716 949.695 185.581C947.423 188.422 944.309 190.624 940.356 192.186C936.426 193.725 931.94 194.494 926.897 194.494C918.564 194.494 912.042 192.79 907.33 189.381C902.643 185.972 900.027 181.473 899.482 175.886H918.943C919.203 177.615 920.055 178.952 921.499 179.899C922.967 180.822 924.814 181.284 927.039 181.284C928.838 181.284 930.318 180.976 931.478 180.361C932.662 179.745 933.265 178.869 933.289 177.733C933.265 176.691 932.745 175.863 931.727 175.247C930.732 174.632 929.17 174.134 927.039 173.756L917.38 172.051C911.817 171.08 907.65 169.234 904.88 166.511C902.11 163.789 900.737 160.285 900.761 156C900.737 152.212 901.731 149.004 903.744 146.376C905.78 143.725 908.68 141.713 912.444 140.339C916.232 138.943 920.718 138.244 925.903 138.244C933.786 138.244 940.001 139.878 944.546 143.145C949.115 146.412 951.518 150.934 951.755 156.71ZM976.288 162.818V193.5H956.686V138.955H975.294V149.324H975.862C977.046 145.867 979.129 143.157 982.112 141.192C985.119 139.227 988.623 138.244 992.624 138.244C996.483 138.244 999.832 139.132 1002.67 140.908C1005.54 142.66 1007.75 145.074 1009.31 148.152C1010.9 151.23 1011.68 154.745 1011.66 158.699V193.5H992.055V162.818C992.079 160.119 991.393 158 989.996 156.462C988.623 154.923 986.705 154.153 984.243 154.153C982.633 154.153 981.224 154.509 980.017 155.219C978.833 155.905 977.922 156.9 977.283 158.202C976.643 159.48 976.312 161.019 976.288 162.818Z"/>
 <g id="cc-logo" fill="#baff72"><use href="#cc-frame"/><use href="#cc-cut"/><use href="#cc-play"/><use href="#cc-clip" fill="#f8f9fc"/><use href="#cc-caption" fill="#f8f9fc"/><use href="#cc-dot"/><use href="#cc-sn"/></g>
 </defs></svg>
-<div id="cc-intro" aria-hidden="true">
-<svg viewBox="100 82 920 156" fill="#baff72">
-<clipPath id="cc-outline"><use href="#cc-frame"/></clipPath>
-<path id="cc-line" clip-path="url(#cc-outline)" pathLength="1" fill="none" stroke="#baff72" stroke-width="54" d="M268 132V115Q268 101 252 101H151Q120 101 120 133V186Q120 217 151 217H237"/>
-<g class="cut"><use href="#cc-cut"/></g>
-<g class="play"><use href="#cc-play"/></g>
-<g class="clip" fill="#f8f9fc"><use href="#cc-clip"/></g>
-<g class="caption" fill="#f8f9fc"><use href="#cc-caption"/></g>
-<g class="dot"><use href="#cc-dot"/></g>
-<g class="sn"><use href="#cc-sn"/></g>
-</svg></div>
 <div id="root"></div>
 <script>
 (() => {
-  const intro = document.getElementById('cc-intro')
+  const motion = matchMedia('(prefers-reduced-motion: reduce)')
+  if (motion.matches) return
+  try {
+    if (sessionStorage.getItem('cc:intro')) return
+    sessionStorage.setItem('cc:intro','1')
+  } catch {}
+  const classes = document.documentElement.classList
+  const intro = document.createElement('div')
+  intro.id = 'cc-intro'
+  intro.innerHTML = '<video muted playsinline aria-hidden="true"></video><button type="button">Skip intro</button>'
+  const video = intro.querySelector('video')
   const finish = () => {
-    document.documentElement.classList.remove('cc-opening')
-    intro.remove()
+    if (!classes.contains('cc-opening')) return
+    clearTimeout(timer)
+    video.pause()
+    intro.inert = true
+    classes.replace('cc-opening','cc-reveal')
     document.removeEventListener('keydown', skip)
+    motion.removeEventListener('change', finish)
+    setTimeout(() => {
+      intro.remove()
+      video.removeAttribute('src')
+      video.load()
+      classes.remove('cc-reveal')
+    }, 600)
   }
-  const skip = event => { if (event.key === 'Escape' || event.key === 'Tab') finish() }
-  if (!matchMedia('(prefers-reduced-motion: no-preference)').matches) return finish()
-  intro.addEventListener('animationend', event => { if (event.target === intro) finish() })
-  intro.addEventListener('click', finish)
+  const skip = event => { if (event.key === 'Escape') finish() }
+  intro.onclick = finish
+  video.onended = video.onerror = finish
   document.addEventListener('keydown', skip)
-  document.documentElement.classList.add('cc-opening')
-  setTimeout(finish, 4500)
+  motion.addEventListener('change', finish)
+  document.body.append(intro)
+  classes.add('cc-opening')
+  let timer = setTimeout(finish, 3500)
+  video.addEventListener('playing', () => {
+    clearTimeout(timer)
+    timer = setTimeout(finish, 8000)
+  }, {once:true})
+  video.muted = true
+  video.src = '/intro.mp4'
+  video.play().catch(finish)
 })()
 </script>
 <script src="/app.js"></script>

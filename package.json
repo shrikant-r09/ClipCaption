@@ -3,7 +3,7 @@
   "scripts": {
     "build": "esbuild studio.tsx --bundle --minify --outfile=app.js",
     "typecheck": "tsc --noEmit",
-    "build:preview": "npm run typecheck && esbuild studio.tsx --bundle --minify --define:STATIC_PREVIEW=true --outfile=dist/app.js && node -e \"for(const f of ['index.html','speech-worker.js'])require('fs').copyFileSync(f,'dist/'+f)\""
+    "build:preview": "npm run typecheck && esbuild studio.tsx --bundle --minify --define:STATIC_PREVIEW=true --outfile=dist/app.js && node -e \"for(const f of ['index.html','intro.mp4','speech-worker.js'])require('fs').copyFileSync(f,'dist/'+f)\""
   },
   "dependencies": {
     "react": "18.3.1",
