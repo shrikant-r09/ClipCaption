@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parent
 URL = 'http://127.0.0.1:8765'
 preview_lock = threading.Lock()
 lock = threading.Lock()
-assets = {'/intro.mp4': ('intro.mp4','video/mp4'), '/': ('index.html','text/html'), '/app.js': ('app.js','text/javascript')}
+assets = {'/': ('index.html','text/html'), '/app.js': ('app.js','text/javascript')}
 
 def ff(folder,*args):
     r = subprocess.run(['ffmpeg','-nostdin','-v','error','-protocol_whitelist','file','-format_whitelist','mov,matroska,webm','-i','source',*args],cwd=folder,capture_output=True,timeout=1800)

@@ -185,10 +185,12 @@ async function post(path:string,options:object,source=file){
  if(!r.ok)throw Error(await r.text())
  return r
 }
-async function run(label:string,fn:()=>Promise<void>){
+let processing=false
+async function run(label:string,fn:()=>Promise<void>,speech=false){
+ processing=speech
  video()?.pause();busy=label;error='';update()
  try{await fn()}catch(e){error=String(e)}
- finally{busy='';update()}
+ finally{processing=false;busy='';update()}
 }
 const replace=()=>!words.length||confirm('Replace the current transcript? Save words first to keep your edits.')
 let original=true,aspect=9/16,previewInfo='',proxy=false
@@ -425,15 +427,15 @@ async function reopen(card:Card,clip?:File){
 }
 function pages(){
  const auth=page==='login'||page==='signup',signup=page==='signup'
- root.render(<fieldset disabled={!!busy}><header><strong><svg className="cc-brand" viewBox="100 82 920 156" role="img" aria-label="ClipCaption.sn"><use href="#cc-logo"/></svg></strong><small>{previewOnly?'WEB PREVIEW':'LOCAL STUDIO'}</small>
+ root.render(<fieldset disabled={!!busy}><header><strong><svg className="cc-brand" viewBox="100 82 920 156" role="img" aria-label="ClipCaption.sn"><use href="#cc-logo"/></svg></strong>{!previewOnly&&<small>LOCAL STUDIO</small>}
  <button className="push" onClick={()=>navigate(returnEditor?'editor':'home')}>{returnEditor?'Back to editor':'Home'}</button>
  {!returnEditor&&(account?<><button onClick={projects}>My projects</button><button onClick={()=>run('Signing out…',async()=>{await request('logout');sessionStorage.removeItem('cc-account');location.replace(location.pathname)})}>Log out</button></>:<><button onClick={()=>navigate('login')}>Log in</button><button onClick={()=>navigate('signup')}>Sign up</button></>)}</header>
  {(busy||error)&&<p role="status" className={error?'error':''}>{busy||error}</p>}
  {page==='home'&&<><div className="hero"><div><small>CAPTION EDITOR / REELS + SHORTS</small><h1>Every word.<br/><em>Your emphasis.</em></h1>
- <p>{previewOnly?'Try styling your captions in this browser. Save edits online. Generate captions on this device. MP4 export requires the Windows app.':'Turn speech or a script into animated captions. Pick the words that stand out and export at your original resolution.'}</p>
+ <p>{previewOnly?'Turn English, Hindi or Hinglish speech into timed captions for Reels and Shorts. Edit every word here and download subtitles, or use the Windows studio to export MP4.':'Turn speech or a script into animated captions. Pick the words that stand out and export at your original resolution.'}</p>
  <div className="row"><button className="primary" onClick={()=>navigate('editor')}>Start a project →</button>{<button onClick={projects}>My projects</button>}</div></div>
  <div className="poster"><small>01 / PICKED WORD</small><div>Make it<br/><i>yours.</i></div><small>● ━━━━━━━ 00:04</small></div></div>
- <div className="cards">{['01   Bring your clip','02   Edit each word','03   Style & export'].map((x,i)=><section key={x}><strong>{x}</strong><p>{['Up to 90 seconds and 2 GB.','Adjust timing and star a keyword.','14 presets and three entrances.'][i]}</p></section>)}</div></>}
+ <LandingDetails/></>}
  {auth&&<form className="auth" key={page} onSubmit={e=>{e.preventDefault();const fields=new FormData(e.currentTarget)
  run('Checking account…',async()=>{
  account=await(await request(page,Object.fromEntries(fields))).json()
@@ -472,7 +474,7 @@ function update(){
  if(page!=='editor'){pages();return}
  gs=groups();last=''
  const w=words[selected],bad=invalid(),disabled=!words.length||bad>=0
- root.render(<fieldset disabled={!!busy}><header><strong><svg className="cc-brand" viewBox="100 82 920 156" role="img" aria-label="ClipCaption.sn"><use href="#cc-logo"/></svg></strong><small>{previewOnly?'WEB PREVIEW':'LOCAL STUDIO'}</small>
+ root.render(<fieldset disabled={!!busy}><header><strong><svg className="cc-brand" viewBox="100 82 920 156" role="img" aria-label="ClipCaption.sn"><use href="#cc-logo"/></svg></strong>{!previewOnly&&<small>LOCAL STUDIO</small>}
  <button onClick={leave}>{account?'← My projects':'← Home'}</button>
  {<button disabled={!file||bad>=0||!title.trim()} onClick={()=>persist()}>{account?'Save project':'Log in to save'}</button>}
  {projectId&&<button disabled={bad>=0||!title.trim()} onClick={()=>persist(true)}>Save copy</button>}
@@ -491,7 +493,9 @@ function update(){
  <button className="primary" disabled={!file||(paste&&!script.trim())} onClick={()=>replace()&&run(paste?'Aligning your script…':'Transcribing locally…',async()=>{
  const draft=previewOnly?await browserSpeech(file,lang,paste?script:'',duration,s=>{busy=s;update()}):await(await post('draft',{lang,quality,hints,script:paste?script:''})).json();if(Array.isArray(draft)||(paste&&draft.matched==null))throw Error('Restart Start.cmd to update the speech server.');if(!draft.words.length)throw Error('No speech detected. Add words manually.')
  report=draft;words=draft.words;choose(0)
- })}>{paste?'Sync script to audio':'Generate captions'}</button></div>
+ },true)}>{paste?'Sync script to audio':'Generate captions'}</button></div>
+ {processing&&<div className="cc-job"><b>{paste?'Syncing script':'Generating captions'}</b><span>{busy}</span>
+ <progress aria-label={busy} max={100} value={busy.endsWith('%')?Number(busy.match(/[0-9]+(?=%$)/)?.[0]):undefined}/></div>}
  {report?.matched!=null&&<p className={report.matched/report.total<.5?'error':'note'}>Script alignment · {report.matched}/{report.total} words matched the model draft. {report.matched/report.total<.5?'Low overlap. Check the script and review all timings.':'Review orange underlines for uncertain timings.'}</p>}
  {report&&!previewOnly&&<details className="note"><summary>Detected {report.language} · {report.score}% language score · {report.model} {report.sections.some(s=>!s.count||s.score<75||s.used!==s.detected)?'⚠ Check sections':''}</summary>
  {report.sections.map(s=><div key={s.start}>{s.start}s · {s.detected} {s.score}% · used {s.used} · {s.count} draft words</div>)}Language scores do not measure transcript accuracy.</details>}
@@ -548,3 +552,29 @@ function update(){
 }
 update();tick();if(location.search==='?projects'&&account)projects()
 
+
+function LandingDetails(){
+ const [picked,setPicked]=React.useState(2)
+ return <div className="cc-details">
+ <section className="cc-lab"><div><small>INTERACTIVE SAMPLE</small><h2>Which word matters?</h2>
+ <p>Tap a word or its timing block to move the highlight. In the editor, karaoke follows the voice.</p></div>
+ <div className="cc-sample"><div>{['Find','your','voice.'].map((w,i)=><button key={w} aria-pressed={picked===i} onClick={()=>setPicked(i)}>{w}</button>)}</div>
+ <div className="cc-track">{['0.00','0.38','0.65'].map((t,i)=><button key={t} aria-pressed={picked===i} onClick={()=>setPicked(i)}>{t}s</button>)}</div></div></section>
+ <h2>From clip to captions</h2>
+ <div className="cc-steps">{[
+ ['Choose your source','Open an MP4, MOV or WebM up to 90 seconds and 2 GB. Generate a draft from speech or paste your own script to sync.'],
+ ['Review the timing','Select a word to jump to its place in the clip. Fix spelling and adjust start and end times, especially where languages switch.'],
+ ['Style and export','Try a preset, change the font and star a keyword. Download SRT for timed text. Use the Windows studio for an MP4 with animated captions.']
+ ].map(([title,copy],i)=><article key={title}><small>0{i+1}</small><h3>{title}</h3><p>{copy}</p></article>)}</div>
+ <section className="cc-faq"><h2>Before you start</h2><div>
+ <details><summary>Why can the first transcription take longer?</summary><p>The speech engine and model may need to download first. Processing runs on your device, so speed depends on your hardware and clip length.</p></details>
+ <details><summary>Will my script match the audio exactly?</summary><p>Sync estimates timings for words it cannot match. Check the match count and review the underlined words against the audio.</p></details>
+ <details><summary>Where is my project saved?</summary><p>{policy}</p></details>
+ </div></section>
+ <section className="cc-contact" id="contact"><div><small>CONTACT & FEEDBACK</small><h2>Help shape ClipCaption.sn</h2><p>Report a bug or suggest a feature on GitHub. Issues are public, so leave out private clips and personal details.</p></div>
+ <div><a href="https://github.com/shrikant-r09/ClipCaption/issues" target="_blank" rel="noreferrer">Project issues &#8599;</a>
+ <a href="https://github.com/shrikant-r09" target="_blank" rel="noreferrer">Shrikant Rathod on GitHub &#8599;</a></div></section>
+ <footer><svg className="cc-brand" viewBox="100 82 920 156" role="img" aria-label="ClipCaption.sn"><use href="#cc-logo"/></svg>
+ <span>&copy; {new Date().getFullYear()} Shrikant Rathod</span><button onClick={()=>window.scrollTo({top:0})}>Back to top &#8593;</button></footer>
+ </div>
+}

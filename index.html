@@ -2,8 +2,17 @@
 <style>
 *{box-sizing:border-box}body{margin:auto;background:#101216;color:#f4f6fa;font:15px 'Segoe UI',sans-serif;max-width:1500px;padding:0 4vw;color-scheme:dark}header,footer,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{padding:18px 0;border-bottom:1px solid #32363e}strong{font-size:22px;letter-spacing:-1px}em,small{color:#baff72;font-style:normal}small{letter-spacing:1.6px;font-size:11px;font-weight:700}p,label,footer{color:#adb4c1;font-size:14px;line-height:1.55}button,input,select{font:inherit;background:#272c34;color:inherit;border:1px solid #3a414b;border-radius:9px;padding:10px 13px}button,select{cursor:pointer}button:hover{border-color:#baff72}button:disabled{opacity:.45;cursor:default}.primary,.live{background:#baff72!important;color:#171e12;font-weight:650}.chosen{border-color:#baff72;color:#baff72;background:#273325}.push{margin-left:auto}main{display:grid;grid-template-columns:1.35fr 1fr .8fr;gap:16px}section{min-width:0;background:#191d23;border:1px solid #30353e;border-radius:16px;padding:20px}h2{font-size:19px;margin:8px 0 18px}h1{font-size:23px;overflow-wrap:anywhere;margin:20px 0 4px}#screen{position:relative;aspect-ratio:9/16;max-width:32vh;margin:auto;background:black;border-radius:12px;overflow:hidden}video,canvas{width:100%;height:100%;position:absolute;object-fit:contain}canvas{pointer-events:none}.empty{display:grid;place-content:center;text-align:center;background:linear-gradient(145deg,#322354,#123c42);height:100%;position:relative;font-size:clamp(20px,3.6vh,42px);font-weight:800}.words{max-height:38vh;overflow:auto;margin:16px 0;border-block:1px solid #343a43;padding:12px 0}.words button{padding:5px 7px;margin:2px;background:transparent}.wide,input{width:100%}label{display:block;margin:12px 0}input{margin-top:5px;color:white;accent-color:#baff72}input[type=range]{padding:0}.row label{flex:1;min-width:85px}.preset{width:100%;margin-bottom:9px;text-align:left;font-size:18px;padding:14px}footer{margin:15px 0}.error{color:#ffaf95}fieldset{padding:0;margin:0;border:none;min-width:0}@media(max-width:950px){main{grid-template-columns:1fr 1fr}}@media(max-width:650px){main{display:block}section{margin-bottom:12px}}
 .cc-brand{width:clamp(146px,18vw,196px);height:auto;display:block}
-#cc-intro{position:fixed;inset:0;z-index:99999;background:#0e1010;cursor:pointer}
-#cc-intro video{width:100%;height:100%;object-fit:contain;display:block}
+#cc-intro{position:fixed;inset:0;z-index:99999;background:#101019;display:grid;place-items:center;cursor:pointer}
+#cc-intro svg{width:min(96vw,1100px,155vh)}
+.cc-symbol{transform-origin:194px 160px;animation:symbol 1.6s cubic-bezier(.65,0,.18,1) both}
+@keyframes symbol{0%{opacity:0;transform:translateX(366px) scale(1.4)}38%,50%{opacity:1;transform:translateX(366px) scale(2.1)}100%{transform:none}}
+.cc-triangle{animation:cc-in .32s .34s backwards}
+.cc-word{animation:spoken .64s 1.32s backwards;fill:#f8f9fc}
+.cc-next{animation-delay:1.91s}
+@keyframes spoken{0%{opacity:0;fill:#baff72;transform:translateY(14px)}32%,72%{opacity:1;fill:#baff72;transform:none}}
+.cc-tail{animation:cc-in .32s 2.43s backwards}
+.cc-cue{transform-origin:315px 235px;animation:cue 1.38s 1.32s both}
+@keyframes cue{0%{transform:scaleX(0)}28%,38%{transform:scaleX(1)}60%,78%{transform:translateX(195px) scaleX(2)}100%{transform:translateX(545px) scaleX(0)}}
 #cc-intro button{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));left:20px;font:500 14px system-ui}
 html.cc-opening{overflow:hidden}
 .cc-opening #root{visibility:hidden}
@@ -30,44 +39,37 @@ html.cc-opening{overflow:hidden}
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
   if (motion.matches) return
   try {
-    if (sessionStorage.getItem('cc:intro')) return
-    sessionStorage.setItem('cc:intro','1')
+    if (sessionStorage.getItem('cc:vector-intro')) return
+    sessionStorage.setItem('cc:vector-intro','1')
   } catch {}
   const classes = document.documentElement.classList
   const intro = document.createElement('div')
   intro.id = 'cc-intro'
-  intro.innerHTML = '<video muted playsinline aria-hidden="true"></video><button type="button">Skip intro</button>'
-  const video = intro.querySelector('video')
+  intro.innerHTML = `<svg viewBox="0 0 1120 630" fill="#baff72" aria-hidden="true">
+    <g transform="translate(0 155)"><g class="cc-symbol"><use href="#cc-frame"/><use href="#cc-cut"/><use class="cc-triangle" href="#cc-play"/></g>
+    <use class="cc-word" href="#cc-clip"/><use class="cc-word cc-next" href="#cc-caption"/>
+    <g class="cc-tail"><use href="#cc-dot"/><use href="#cc-sn"/></g>
+    <rect class="cc-cue" x="315" y="235" width="175" height="6" rx="3"/>
+  </g></svg><button type="button">Skip intro</button>`
   const finish = () => {
     if (!classes.contains('cc-opening')) return
     clearTimeout(timer)
-    video.pause()
     intro.inert = true
     classes.replace('cc-opening','cc-reveal')
     document.removeEventListener('keydown', skip)
     motion.removeEventListener('change', finish)
     setTimeout(() => {
       intro.remove()
-      video.removeAttribute('src')
-      video.load()
       classes.remove('cc-reveal')
     }, 600)
   }
   const skip = event => { if (event.key === 'Escape') finish() }
   intro.onclick = finish
-  video.onended = video.onerror = finish
   document.addEventListener('keydown', skip)
   motion.addEventListener('change', finish)
   document.body.append(intro)
   classes.add('cc-opening')
-  let timer = setTimeout(finish, 3500)
-  video.addEventListener('playing', () => {
-    clearTimeout(timer)
-    timer = setTimeout(finish, 8000)
-  }, {once:true})
-  video.muted = true
-  video.src = '/intro.mp4'
-  video.play().catch(finish)
+  const timer = setTimeout(finish, 3250)
 })()
 </script>
 <script src="/app.js"></script>
@@ -133,4 +135,32 @@ option{background:#202835;color:#f2f6fc}
 .auth{max-width:420px;margin:5vh auto;background:#191f29;padding:28px;border-radius:20px;border:1px solid #394259}.auth button{margin-top:8px}
 @media(max-width:700px){.hero{grid-template-columns:1fr}.poster{width:200px}.hero h1{font-size:clamp(30px,8vw,52px)}}
 @media(prefers-reduced-motion:no-preference){.poster i{animation:arrive .55s ease-out both}@keyframes arrive{from{opacity:0;transform:translateY(12px) scale(.92)}}}
+</style>
+<style>
+.cc-details{max-width:1180px;margin:32px auto 0;font-family:system-ui,sans-serif}
+.cc-details h2{font-size:clamp(26px,3.4vw,44px);letter-spacing:-.045em;line-height:1.1;margin:12px 0 20px}
+.cc-details h3{font-size:21px;letter-spacing:-.03em;margin:18px 0 8px}
+.cc-details p{line-height:1.65;color:#c2ccda;max-width:55ch;margin:8px 0}
+.cc-details section,.cc-steps article{padding:clamp(20px,4vw,48px);border:1px solid #313947;border-radius:24px;background:#171c25;min-width:0}
+.cc-details section{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:center;margin:40px 0}
+.cc-details .cc-lab{background:radial-gradient(ellipse at right,#36305c,#171c25 75%)}
+.cc-sample{min-width:0;padding:32px 10px 16px;background:#101019;border-radius:18px;text-align:center}
+.cc-sample button{border:0;background:transparent;padding:4px;margin:0;font:850 clamp(18px,3vw,38px) system-ui;letter-spacing:-.04em}
+.cc-sample [aria-pressed=true]{color:#baff72}
+.cc-track{display:grid;grid-template-columns:38fr 27fr 35fr;gap:4px;margin:24px 6px 0}
+.cc-track button{font:600 13px monospace;background:#29283f;border-radius:6px;padding:11px 0}
+.cc-track [aria-pressed=true]{background:#baff72;color:#101019}
+.cc-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.cc-steps article{padding:26px}
+.cc-details .cc-faq{background:transparent;border:none;align-items:start}
+.cc-faq details{padding:16px 0;border-bottom:1px solid #394259}
+.cc-faq summary{cursor:pointer;font-weight:650}
+.cc-details .cc-contact{background:linear-gradient(115deg,#26392e,#171c25 72%);margin-bottom:22px}
+.cc-contact a{display:block;padding:16px 20px;border:1px solid #53665a;border-radius:12px;color:white;text-decoration:none;font-weight:650;margin:8px 0}
+.cc-contact a:first-child{background:#baff72;color:#101019}
+.cc-contact a:hover{text-decoration:underline}
+.cc-details footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;padding:24px 4px;border-top:1px solid #313947;color:#bcc6d6;font-size:14px}
+.cc-job{display:grid;gap:8px;padding:16px;margin:12px 0;border:1px solid #53665a;border-radius:14px;background:#19251f;overflow-wrap:anywhere}
+.cc-job progress{width:100%;height:12px;accent-color:#baff72}
+@media(max-width:760px){.cc-details section,.cc-steps{grid-template-columns:minmax(0,1fr)}}
 </style>
