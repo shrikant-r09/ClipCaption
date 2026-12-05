@@ -1,3 +1,4 @@
+import {remember,recall,forget,prune} from './video-cache'
 import {browserSpeech} from './browser-speech'
 declare const STATIC_PREVIEW: boolean
 const previewOnly = typeof STATIC_PREVIEW !== "undefined" && STATIC_PREVIEW
@@ -270,10 +271,23 @@ function tick(){
  ;(document.getElementById('seek') as HTMLInputElement).value=String(t)
  document.getElementById('play')!.textContent=v.paused?'▶ Play':'Ⅱ Pause'
 }
-type Card={fingerprint?:string,id:string,title:string,expires:number,rev:number}
+let keepVideo=localStorage.getItem('keepVideo')!=='off'
+function cacheChoice(){
+ return <label><input style={{width:'auto'}} type="checkbox" checked={keepVideo} onChange={e=>{keepVideo=e.target.checked;localStorage.setItem('keepVideo',keepVideo?'on':'off');update()}}/> Keep video in this browser when opening or saving. Turn off on shared devices.</label>
+}
+async function keep(row:any){
+ try{if(keepVideo)await remember(row,file);else await forget(row)}
+ catch{error='Cloud project is available, but browser storage failed. Keep your original for relinking.'}
+}
+if(previewOnly){
+ const clean=()=>{void prune().catch(()=>{});if(page==='projects')update()}
+ window.addEventListener('focus',clean);setInterval(clean,3600000)
+ void prune().catch(()=>{})
+}
+type Card={owner:string,fingerprint?:string,id:string,title:string,expires:number,rev:number}
 let page='home',account=JSON.parse(sessionStorage.getItem('cc-account')||'null'),cards:Card[]=[]
 let projectId='',revision=0,title='',saved='',returnEditor=false
-const policy=previewOnly?'Cloud projects store your script, captions and settings. Keep your original video and select it again to resume. Delete finished projects. Projects expire after 30 days without opening or saving.':'Finished editing? Export your work and delete the project to free space. After 30 days without opening or saving, the system removes the project and its stored video copy. If the app is off, cleanup runs at next launch. Originals and downloads stay untouched.'
+const policy=previewOnly?'Cloud projects store your script, captions and settings. Continue editing uses a video copy in this browser profile. Keep the original for other devices or if browser storage clears. Cached copies expire locally and are cleaned up when the site runs. Delete finished projects. Projects expire after 30 days without opening or saving.':'Finished editing? Export your work and delete the project to free space. After 30 days without opening or saving, the system removes the project and its stored video copy. If the app is off, cleanup runs at next launch. Originals and downloads stay untouched.'
 function state(){
  return {title,filename:file?.name,words,style,lang,quality,hints,script,paste,color,size,pos,display,bodyFont,effect,mode,reveal,motion,limit,original}
 }
@@ -288,6 +302,14 @@ if(previewOnly&&location.hash){
   page='login';error=fragment.has('error')?'Confirmation link expired or invalid.':'Email confirmed. Log in to continue.'
  }
 }
+function profileFields(){
+ return <><label>Name<input required name="full_name" maxLength={80} autoComplete="name" defaultValue={account?.full_name||''}/></label>
+ <label>Nickname (optional)<input name="nickname" maxLength={40} autoComplete="nickname" defaultValue={account?.nickname||''}/></label></>
+}
+function profile(q:any){
+ const tidy=(v:unknown,n:number)=>typeof v==='string'&&!v.includes('@')?v.trim().slice(0,n):''
+ return {full_name:tidy(q?.full_name,80),nickname:tidy(q?.nickname,40)}
+}
 async function cloud(action:string,q:any,media?:File){
  async function api(path:string,method:string,body?:unknown){
   const headers:Record<string,string>={apikey:publishable,'Content-Type':'application/json'}
@@ -301,11 +323,19 @@ async function cloud(action:string,q:any,media?:File){
   }
   return data
  }
+ const info=profile(q)
+ if((action==='signup'||action==='profile')&&(!info.full_name||q.nickname?.includes('@')))throw Error('Enter a name. Do not use an email address in either profile field.')
+ if(action==='profile'||action==='me'){
+  const user=action==='me'?await api('/auth/v1/user','GET'):await api('/auth/v1/user','PUT',{data:info})
+  Object.assign(account,profile(user.user_metadata))
+  sessionStorage.setItem('cc-account',JSON.stringify(account))
+  return Response.json({})
+ }
  if(action==='signup'||action==='login'){
   const path=action==='signup'?'signup?redirect_to='+encodeURIComponent(location.origin):'token?grant_type=password'
-  const a=await api('/auth/v1/'+path,'POST',{email:q.name.trim(),password:q.password})
+  const a=await api('/auth/v1/'+path,'POST',{email:q.name.trim(),password:q.password,data:action==='signup'?info:undefined})
   if(!a.access_token){page='login';throw Error('Check your email for a confirmation link, then log in.')}
-  return Response.json({name:a.user.email,token:a.access_token})
+  return Response.json({...profile(a.user.user_metadata),token:a.access_token})
  }
  if(action==='logout'){
   await api('/auth/v1/logout?scope=local','POST')
@@ -314,7 +344,7 @@ async function cloud(action:string,q:any,media?:File){
  if(action==='manage')return Response.json(await api('/rest/v1/rpc/manage_caption_accounts','POST',q))
  const table='/rest/v1/caption_projects'
  if(action==='list'){
-  const rows=await api(table+'?select=id,title,touched,rev,fingerprint&order=touched.desc','GET')
+  const rows=await api(table+'?select=id,owner,title,touched,rev,fingerprint&order=touched.desc','GET')
   return Response.json(rows.map((c:any)=>({...c,expires:Date.parse(c.touched)/1000+30*86400})))
  }
  const row=table+'?id=eq.'+encodeURIComponent(q.id)+'&rev=eq.'+q.rev
@@ -352,6 +382,7 @@ function changeUser(op:string,email:string){
 }
 async function dashboard(){
  if(previewOnly){
+  await cloud('me',{});if(!account.full_name){page='profile';return}
   role=await manage('role')
   if(role==='paused'){page='home';throw Error('Cloud project access is suspended. Contact the owner.')}
  }
@@ -373,19 +404,23 @@ async function persist(copy=false){
  await run('Saving project…',async()=>{
    const data=state()
    const result=await(await request('save',{id:copy?'':projectId,rev:copy?0:revision,state:data},copy||!projectId?file:undefined)).json()
-   projectId=result.id;revision=result.rev;saved=JSON.stringify(data)
+   projectId=result.id;revision=result.rev;saved=JSON.stringify(data);if(previewOnly)await keep(result)
  })
 }
 async function reopen(card:Card,clip?:File){
- if(previewOnly&&!clip){picker('video/*',f=>reopen(card,f));return}
+
  await run('Opening saved project…',async()=>{
+  if(previewOnly&&!clip){
+    clip=await recall(card).catch(()=>undefined)
+    if(!clip)throw Error('No video copy in this browser. Click Relink video on this project and select the original once.')
+  }
   if(clip&&await fingerprint(clip)!==card.fingerprint)throw Error('Choose the original video used for this project.')
-  const {state:s,rev}=await(await request('open',card)).json()
+  const row=await(await request('open',card)).json();const {state:s,rev}=row
   const blob=clip??await(await request('video',card)).blob()
   await openFile(new File([blob],s.filename))
   if(error)throw Error(error)
   ;({title,words,style,lang,quality,hints,script,paste,color,size,pos,display,bodyFont,effect,mode,reveal,motion,limit,original}=s)
-  projectId=card.id;revision=rev;selected=words.length?0:-1;saved=JSON.stringify(state());page='editor'
+  projectId=card.id;revision=rev;selected=words.length?0:-1;saved=JSON.stringify(state());page='editor';if(previewOnly)await keep(row)
  })
 }
 function pages(){
@@ -403,12 +438,19 @@ function pages(){
  run('Checking account…',async()=>{
  account=await(await request(page,Object.fromEntries(fields))).json()
  sessionStorage.setItem('cc-account',JSON.stringify(account))
+ if(previewOnly&&!account.full_name){page='profile';return}
  if(returnEditor){returnEditor=false;page='editor'}else await dashboard()
  })}}><small>{previewOnly?'CLOUD ACCOUNT':'ON THIS COMPUTER'}</small><h1>{signup?'Create an account':'Welcome back'}</h1>
+ {previewOnly&&signup&&profileFields()}
  <label>{previewOnly?'Email':'Username'}<input type={previewOnly?'email':'text'} name="name" required minLength={3} maxLength={previewOnly?254:32} autoComplete="username"/></label>
  <label>Password<input name="password" type="password" required minLength={10} maxLength={128} autoComplete={signup?'new-password':'current-password'}/></label>
  {previewOnly?<p>Use at least 10 characters. Email confirmation is currently limited to approved team addresses. Windows accounts are separate.</p>:<p>Use letters, numbers, underscores or hyphens for your username. Choose a unique password of at least 10 characters. Local accounts have no password recovery.</p>}
  <button className="primary wide">{signup?'Sign up':'Log in'}</button><button type="button" className="wide" onClick={()=>navigate(signup?'login':'signup')}>{signup?'Already registered? Log in':'Create an account'}</button></form>}
+ {page==='profile'&&account&&<form className="auth" onSubmit={e=>{
+ e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget))
+ run('Saving profile...',async()=>{await cloud('profile',data)
+ if(returnEditor){returnEditor=false;page='editor'}else await dashboard()})
+ }}><h1>Your profile</h1><p>Your dashboard shows your nickname if provided, otherwise your name.</p>{profileFields()}<button className="primary wide">Save profile</button></form>}
  {page==='users'&&account&&<><h1>Manage users</h1>
  <p>Search registered email addresses. Up to 100 matches appear at a time. Only verified, active users can become admins. Pausing blocks cloud projects and admin access. The 30-day expiry still applies.</p>
  <form className="row" onSubmit={e=>{e.preventDefault();run('Searching…',directory)}}>
@@ -419,9 +461,9 @@ function pages(){
  {role==='owner'&&<button disabled={u.role!=='admin'&&(!u.verified||u.paused)} onClick={()=>changeUser(u.role==='admin'?'revoke':'grant',u.email)}>{u.role==='admin'?'Remove admin':'Make admin'}</button>}
  <button onClick={()=>changeUser(u.paused?'restore':'pause',u.email)}>{u.paused?'Restore access':'Pause access'}</button></div>}</section>)}</div></>}
  {page==='projects'&&account&&['owner','admin'].includes(role)&&<button onClick={()=>run('Loading users…',directory)}>Manage users · {role}</button>}
- {page==='projects'&&account&&<><div className="row"><h1>My projects · {account.name}</h1><button className="primary push" onClick={()=>navigate('editor')}>＋ New project</button></div>
- <p className="policy">{policy}</p>{!cards.length&&<p>No saved projects yet. Open a video and choose Save project.</p>}
- <div className="cards">{cards.map(c=><section key={c.id}><small>{previewOnly?'CLOUD PROJECT':'LOCAL PROJECT'}</small><h2>{c.title}</h2><p>Expires {new Date(c.expires*1000).toLocaleString()}</p><div className="row"><button onClick={()=>reopen(c)}>{previewOnly?'Choose original & edit':'Continue editing'}</button><button className="error" onClick={()=>confirm('Permanently delete “'+c.title+(previewOnly?'”?':'” and its stored video copy?'))&&run('Deleting…',async()=>{await request('delete',c);await dashboard()})}>Delete</button></div></section>)}</div></>}
+ {page==='projects'&&account&&<><div className="row"><h1>My projects · {previewOnly?(account.nickname||account.full_name||'Creator'):account.name}</h1>{previewOnly&&<button onClick={()=>navigate('profile')}>Edit profile</button>}<button className="primary push" onClick={()=>navigate('editor')}>＋ New project</button></div>
+ <p className="policy">{policy}</p>{previewOnly&&cacheChoice()}{!cards.length&&<p>No saved projects yet. Open a video and choose Save project.</p>}
+ <div className="cards">{cards.filter(c=>c.expires*1000>Date.now()).map(c=><section key={c.id}><small>{previewOnly?'CLOUD PROJECT':'LOCAL PROJECT'}</small><h2>{c.title}</h2><p>Expires {new Date(c.expires*1000).toLocaleString()}</p><div className="row"><button onClick={()=>reopen(c)}>Continue editing</button>{previewOnly&&<button onClick={()=>picker('video/*',f=>reopen(c,f))}>Relink video</button>}<button className="error" onClick={()=>confirm('Permanently delete “'+c.title+(previewOnly?'”?':'” and its stored video copy?'))&&run('Deleting…',async()=>{await request('delete',c);if(previewOnly)await forget(c).catch(()=>{error='Cloud project deleted. Clear site data to remove the browser copy.'});await dashboard()})}>Delete</button></div></section>)}</div></>}
  {page!=='projects'&&<p className="policy">{policy}</p>}</fieldset>)
 }
 
@@ -439,7 +481,7 @@ function update(){
  <button className="primary" disabled={previewOnly||disabled} onClick={()=>run('Encoding MP4…',async()=>save(await(await post(original?'source-export':'animate',{frames:await frames(),top:stripY()})).blob(),'mp4'))}>↓ Export MP4</button></header>{previewOnly&&<p role="note" style={{padding:"0 16px"}}>Browser speech works with playable clips up to 500 MB. Lighter previews and MP4 export require Windows.</p>}
  <h1>{file?.name||'Caption studio'}</h1>
  <p role="status" className={error?'error':''}>{busy||error|| (file?'Draft • Review words and timing before publishing.':'Open an MP4, MOV or WebM up to 90 seconds and 2 GB.')}</p>
- {file&&<div className="row"><label>Project name<input maxLength={100} value={title} onChange={e=>{title=e.target.value;update()}}/></label><small>{dirty()?'UNSAVED':previewOnly?'SAVED ONLINE':'SAVED LOCALLY'}</small><details><summary>30-day retention</summary><p>{policy}</p></details></div>}
+ {file&&<div className="row"><label>Project name<input maxLength={100} value={title} onChange={e=>{title=e.target.value;update()}}/></label><small>{dirty()?'UNSAVED':previewOnly?'SAVED ONLINE':'SAVED LOCALLY'}</small>{previewOnly&&cacheChoice()}<details><summary>30-day retention</summary><p>{policy}</p></details></div>}
  <main><section><small>01 / SPEECH</small><h2>Transcript <span style={{color:'#8993a3'}}>· {words.length} words</span></h2>
  <div className="row" style={{marginBottom:12}}>{['Auto-generate','Paste your script'].map((m,i)=><button key={m} aria-pressed={paste===!!i} className={paste===!!i?'chosen':''} onClick={()=>{paste=!!i;update()}}>{m}</button>)}</div>
  {paste&&<label>Paste the spoken words in order<textarea aria-label="Narration script" rows={5} maxLength={8000} placeholder="Paste your script here…" style={{width:'100%',padding:12,font:'inherit',borderRadius:9,resize:'vertical'}} value={script} onChange={e=>{script=e.target.value;update()}}/>Up to 500 words. Wording stays yours. Timing is estimated and lines wrap to fit.</label>}

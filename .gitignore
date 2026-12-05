@@ -27,3 +27,4 @@
 !/browser-speech.ts
 !/speech-worker.js
 !/test-browser.mjs
+!/video-cache.ts
