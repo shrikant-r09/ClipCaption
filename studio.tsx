@@ -397,9 +397,9 @@ function projects(){
  if(!account)return navigate('login')
  run('Loading projects…',dashboard)
 }
-function leave(){
+function leave(target=account?'?projects':''){
  if(dirty()&&!confirm('Leave without saving your latest changes?'))return
- saved=JSON.stringify(state());location.replace(location.pathname+(account?'?projects':''))
+ saved=JSON.stringify(state());location.replace(location.pathname+target)
 }
 async function persist(copy=false){
  if(!account){returnEditor=true;navigate('login');return}
@@ -427,7 +427,7 @@ async function reopen(card:Card,clip?:File){
 }
 function pages(){
  const auth=page==='login'||page==='signup',signup=page==='signup'
- root.render(<fieldset disabled={!!busy}><header><strong><svg className="cc-brand" viewBox="100 82 920 156" role="img" aria-label="ClipCaption.sn"><use href="#cc-logo"/></svg></strong>{!previewOnly&&<small>LOCAL STUDIO</small>}
+ root.render(<fieldset disabled={!!busy}><SideNav key={page}/><header><strong><svg className="cc-brand" viewBox="100 82 920 156" role="img" aria-label="ClipCaption.sn"><use href="#cc-logo"/></svg></strong>{!previewOnly&&<small>LOCAL STUDIO</small>}
  <button className="push" onClick={()=>navigate(returnEditor?'editor':'home')}>{returnEditor?'Back to editor':'Home'}</button>
  {!returnEditor&&(account?<><button onClick={projects}>My projects</button><button onClick={()=>run('Signing out…',async()=>{await request('logout');sessionStorage.removeItem('cc-account');location.replace(location.pathname)})}>Log out</button></>:<><button onClick={()=>navigate('login')}>Log in</button><button onClick={()=>navigate('signup')}>Sign up</button></>)}</header>
  {(busy||error)&&<p role="status" className={error?'error':''}>{busy||error}</p>}
@@ -474,8 +474,8 @@ function update(){
  if(page!=='editor'){pages();return}
  gs=groups();last=''
  const w=words[selected],bad=invalid(),disabled=!words.length||bad>=0
- root.render(<fieldset disabled={!!busy}><header><strong><svg className="cc-brand" viewBox="100 82 920 156" role="img" aria-label="ClipCaption.sn"><use href="#cc-logo"/></svg></strong>{!previewOnly&&<small>LOCAL STUDIO</small>}
- <button onClick={leave}>{account?'← My projects':'← Home'}</button>
+ root.render(<fieldset disabled={!!busy}><SideNav key={page}/><header><strong><svg className="cc-brand" viewBox="100 82 920 156" role="img" aria-label="ClipCaption.sn"><use href="#cc-logo"/></svg></strong>{!previewOnly&&<small>LOCAL STUDIO</small>}
+ <button onClick={()=>leave()}>{account?'← My projects':'← Home'}</button>
  {<button disabled={!file||bad>=0||!title.trim()} onClick={()=>persist()}>{account?'Save project':'Log in to save'}</button>}
  {projectId&&<button disabled={bad>=0||!title.trim()} onClick={()=>persist(true)}>Save copy</button>}
  <button className="push" onClick={()=>picker('video/*',openFile)}>＋ Open video</button>
@@ -550,7 +550,7 @@ function update(){
  report=null;if(a.some(v=>v.focus))mode='Picked word';words=a;choose(0)
  }))}>Load words</button> Word files exclude styles. Saved projects keep your style settings.</footer></fieldset>)
 }
-update();tick();if(location.search==='?projects'&&account)projects()
+update();tick();if(location.search==='?projects')projects()
 
 
 function LandingDetails(){
@@ -578,4 +578,27 @@ function LandingDetails(){
  <footer><svg className="cc-brand" viewBox="100 82 920 156" role="img" aria-label="ClipCaption.sn"><use href="#cc-logo"/></svg>
  <span>&copy; {new Date().getFullYear()} Shrikant Rathod</span><button onClick={()=>window.scrollTo({top:0})}>Back to top &#8593;</button></footer>
  </div>
+}
+
+function SideNav(){
+ const [open,setOpen]=React.useState(false)
+ const toggle=React.useRef<HTMLButtonElement>(null)
+ function go(next:string){
+  setOpen(false)
+  if(page===next){window.scrollTo(0,0);return}
+  if((page==='editor'||returnEditor)&&next!=='editor'){leave(next==='projects'?'?projects':'');return}
+  if(next==='projects')projects()
+  else navigate(next)
+ }
+ return <nav className="side-nav" aria-label="Main navigation" onKeyDown={e=>{
+  if(e.key==='Escape'&&open){setOpen(false);toggle.current?.focus()}
+ }}>
+ <button ref={toggle} className="nav-toggle" aria-expanded={open} aria-controls="nav-links" onClick={()=>setOpen(!open)}>{open?'Close menu':'☰  Menu'}</button>
+ <div id="nav-links" data-open={open}>{[
+ ['home','Home','M3 10l9-7 9 7v10h-7v-6h-4v6H3Z'],
+ ['editor','Studio','M3 5h18v14H3z M10 9l5 3-5 3z'],
+ ['projects','My projects','M3 19V5h7l2 2h9v12z M3 10h18']
+ ].map(([target,label,path])=><button key={target} disabled={page==='profile'} aria-current={page===target?'page':undefined} onClick={()=>go(target)}>
+ <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d={path}/></svg>{label}
+ </button>)}</div></nav>
 }
