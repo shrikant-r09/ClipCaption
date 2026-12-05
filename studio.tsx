@@ -425,7 +425,7 @@ async function reopen(card:Card,clip?:File){
 }
 function pages(){
  const auth=page==='login'||page==='signup',signup=page==='signup'
- root.render(<fieldset disabled={!!busy}><header><strong>ClipCaption<em>.sn</em></strong><small>{previewOnly?'WEB PREVIEW':'LOCAL STUDIO'}</small>
+ root.render(<fieldset disabled={!!busy}><header><strong><svg className="cc-brand" viewBox="100 82 920 156" role="img" aria-label="ClipCaption.sn"><use href="#cc-logo"/></svg></strong><small>{previewOnly?'WEB PREVIEW':'LOCAL STUDIO'}</small>
  <button className="push" onClick={()=>navigate(returnEditor?'editor':'home')}>{returnEditor?'Back to editor':'Home'}</button>
  {!returnEditor&&(account?<><button onClick={projects}>My projects</button><button onClick={()=>run('Signing out…',async()=>{await request('logout');sessionStorage.removeItem('cc-account');location.replace(location.pathname)})}>Log out</button></>:<><button onClick={()=>navigate('login')}>Log in</button><button onClick={()=>navigate('signup')}>Sign up</button></>)}</header>
  {(busy||error)&&<p role="status" className={error?'error':''}>{busy||error}</p>}
@@ -472,7 +472,7 @@ function update(){
  if(page!=='editor'){pages();return}
  gs=groups();last=''
  const w=words[selected],bad=invalid(),disabled=!words.length||bad>=0
- root.render(<fieldset disabled={!!busy}><header><strong>ClipCaption<em>.sn</em></strong><small>{previewOnly?'WEB PREVIEW':'LOCAL STUDIO'}</small>
+ root.render(<fieldset disabled={!!busy}><header><strong><svg className="cc-brand" viewBox="100 82 920 156" role="img" aria-label="ClipCaption.sn"><use href="#cc-logo"/></svg></strong><small>{previewOnly?'WEB PREVIEW':'LOCAL STUDIO'}</small>
  <button onClick={leave}>{account?'← My projects':'← Home'}</button>
  {<button disabled={!file||bad>=0||!title.trim()} onClick={()=>persist()}>{account?'Save project':'Log in to save'}</button>}
  {projectId&&<button disabled={bad>=0||!title.trim()} onClick={()=>persist(true)}>Save copy</button>}
