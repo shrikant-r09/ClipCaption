@@ -1,3 +1,4 @@
+import {browserSpeech} from './browser-speech'
 declare const STATIC_PREVIEW: boolean
 const previewOnly = typeof STATIC_PREVIEW !== "undefined" && STATIC_PREVIEW
 type SpeechReport = {language:string; score:number; model:string; matched:number|null; total:number; sections:{start:number; detected:string; score:number; used:string; count:number}[]}
@@ -394,7 +395,7 @@ function pages(){
  {!returnEditor&&(account?<><button onClick={projects}>My projects</button><button onClick={()=>run('Signing out…',async()=>{await request('logout');sessionStorage.removeItem('cc-account');location.replace(location.pathname)})}>Log out</button></>:<><button onClick={()=>navigate('login')}>Log in</button><button onClick={()=>navigate('signup')}>Sign up</button></>)}</header>
  {(busy||error)&&<p role="status" className={error?'error':''}>{busy||error}</p>}
  {page==='home'&&<><div className="hero"><div><small>CAPTION EDITOR / REELS + SHORTS</small><h1>Every word.<br/><em>Your emphasis.</em></h1>
- <p>{previewOnly?'Try styling your captions in this browser. Save edits online. Transcription and MP4 export require the Windows app.':'Turn speech or a script into animated captions. Pick the words that stand out and export at your original resolution.'}</p>
+ <p>{previewOnly?'Try styling your captions in this browser. Save edits online. Generate captions on this device. MP4 export requires the Windows app.':'Turn speech or a script into animated captions. Pick the words that stand out and export at your original resolution.'}</p>
  <div className="row"><button className="primary" onClick={()=>navigate('editor')}>Start a project →</button>{<button onClick={projects}>My projects</button>}</div></div>
  <div className="poster"><small>01 / PICKED WORD</small><div>Make it<br/><i>yours.</i></div><small>● ━━━━━━━ 00:04</small></div></div>
  <div className="cards">{['01   Bring your clip','02   Edit each word','03   Style & export'].map((x,i)=><section key={x}><strong>{x}</strong><p>{['Up to 90 seconds and 2 GB.','Adjust timing and star a keyword.','14 presets and three entrances.'][i]}</p></section>)}</div></>}
@@ -435,22 +436,22 @@ function update(){
  {projectId&&<button disabled={bad>=0||!title.trim()} onClick={()=>persist(true)}>Save copy</button>}
  <button className="push" onClick={()=>picker('video/*',openFile)}>＋ Open video</button>
  <button disabled={disabled} onClick={()=>save(srt(),'srt')}>↓ SRT</button>
- <button className="primary" disabled={previewOnly||disabled} onClick={()=>run('Encoding MP4…',async()=>save(await(await post(original?'source-export':'animate',{frames:await frames(),top:stripY()})).blob(),'mp4'))}>↓ Export MP4</button></header>{previewOnly&&<p role="note" style={{padding:"0 16px"}}>Open a playable MP4 and load its saved words JSON to edit captions. Automatic captions, script sync, lighter previews and MP4 export require the local app.</p>}
+ <button className="primary" disabled={previewOnly||disabled} onClick={()=>run('Encoding MP4…',async()=>save(await(await post(original?'source-export':'animate',{frames:await frames(),top:stripY()})).blob(),'mp4'))}>↓ Export MP4</button></header>{previewOnly&&<p role="note" style={{padding:"0 16px"}}>Browser speech works with playable clips up to 500 MB. Lighter previews and MP4 export require Windows.</p>}
  <h1>{file?.name||'Caption studio'}</h1>
  <p role="status" className={error?'error':''}>{busy||error|| (file?'Draft • Review words and timing before publishing.':'Open an MP4, MOV or WebM up to 90 seconds and 2 GB.')}</p>
  {file&&<div className="row"><label>Project name<input maxLength={100} value={title} onChange={e=>{title=e.target.value;update()}}/></label><small>{dirty()?'UNSAVED':previewOnly?'SAVED ONLINE':'SAVED LOCALLY'}</small><details><summary>30-day retention</summary><p>{policy}</p></details></div>}
  <main><section><small>01 / SPEECH</small><h2>Transcript <span style={{color:'#8993a3'}}>· {words.length} words</span></h2>
  <div className="row" style={{marginBottom:12}}>{['Auto-generate','Paste your script'].map((m,i)=><button key={m} aria-pressed={paste===!!i} className={paste===!!i?'chosen':''} onClick={()=>{paste=!!i;update()}}>{m}</button>)}</div>
  {paste&&<label>Paste the spoken words in order<textarea aria-label="Narration script" rows={5} maxLength={8000} placeholder="Paste your script here…" style={{width:'100%',padding:12,font:'inherit',borderRadius:9,resize:'vertical'}} value={script} onChange={e=>{script=e.target.value;update()}}/>Up to 500 words. Wording stays yours. Timing is estimated and lines wrap to fit.</label>}
- <div className="row"><select aria-label="Speech language" value={lang} onChange={e=>{lang=e.target.value;update()}}>{['Auto','English','Hindi','Hinglish','Marathi'].map(l=><option key={l}>{l}</option>)}</select>
- <select aria-label="Speech model" value={quality} onChange={e=>{quality=e.target.value;update()}}><option>Local default</option><option value="Turbo">Large v3 Turbo</option></select>
- <input aria-label="Optional spelling hints" placeholder="Optional names or terms, separated by commas" maxLength={120} value={hints} onChange={e=>{hints=e.target.value;update()}}/>
- <button className="primary" disabled={previewOnly||!file||(paste&&!script.trim())} onClick={()=>replace()&&run(paste?'Aligning your script…':'Transcribing locally…',async()=>{
- const draft=await(await post('draft',{lang,quality,hints,script:paste?script:''})).json();if(Array.isArray(draft)||(paste&&draft.matched==null))throw Error('Restart Start.cmd to update the speech server.');if(!draft.words.length)throw Error('No speech detected. Add words manually.')
+ <div className="row"><select aria-label="Speech language" value={previewOnly&&lang==='Auto'?'English':lang} onChange={e=>{lang=e.target.value;update()}}>{['Auto','English','Hindi','Hinglish','Marathi'].filter(l=>!previewOnly||l!=='Auto').map(l=><option key={l}>{l}</option>)}</select>
+ {previewOnly?<p>Whisper Base runs on this device. First use downloads the model from Hugging Face and the engine from jsDelivr. Script sync estimates unmatched timings. Review before publishing.</p>:<> <select aria-label="Speech model" value={quality} onChange={e=>{quality=e.target.value;update()}}><option>Local default</option><option value="Turbo">Large v3 Turbo</option></select>
+ <input aria-label="Optional spelling hints" placeholder="Optional names or terms, separated by commas" maxLength={120} value={hints} onChange={e=>{hints=e.target.value;update()}}/></>}
+ <button className="primary" disabled={!file||(paste&&!script.trim())} onClick={()=>replace()&&run(paste?'Aligning your script…':'Transcribing locally…',async()=>{
+ const draft=previewOnly?await browserSpeech(file,lang,paste?script:'',duration,s=>{busy=s;update()}):await(await post('draft',{lang,quality,hints,script:paste?script:''})).json();if(Array.isArray(draft)||(paste&&draft.matched==null))throw Error('Restart Start.cmd to update the speech server.');if(!draft.words.length)throw Error('No speech detected. Add words manually.')
  report=draft;words=draft.words;choose(0)
  })}>{paste?'Sync script to audio':'Generate captions'}</button></div>
  {report?.matched!=null&&<p className={report.matched/report.total<.5?'error':'note'}>Script alignment · {report.matched}/{report.total} words matched the model draft. {report.matched/report.total<.5?'Low overlap. Check the script and review all timings.':'Review orange underlines for uncertain timings.'}</p>}
- {report&&<details className="note"><summary>Detected {report.language} · {report.score}% language score · {report.model} {report.sections.some(s=>!s.count||s.score<75||s.used!==s.detected)?'⚠ Check sections':''}</summary>
+ {report&&!previewOnly&&<details className="note"><summary>Detected {report.language} · {report.score}% language score · {report.model} {report.sections.some(s=>!s.count||s.score<75||s.used!==s.detected)?'⚠ Check sections':''}</summary>
  {report.sections.map(s=><div key={s.start}>{s.start}s · {s.detected} {s.score}% · used {s.used} · {s.count} draft words</div>)}Language scores do not measure transcript accuracy.</details>}
  {words.some(w=>w.review)&&<button onClick={()=>{let i=words.findIndex((w,i)=>w.review&&i>selected);if(i<0)i=words.findIndex(w=>w.review);choose(i);document.getElementById('word'+i)?.scrollIntoView({block:'nearest'})}}>Next flagged word · {words.filter(w=>w.review).length}</button>}
  <div className="words">{!words.length?<><p>Generate a draft or load saved words. Select a word to jump to it and edit its timing.</p></>:words.map((w,i)=><button style={w.review?{borderBottom:'3px solid #ffad66'}:{}} id={'word'+i} className={selected===i?'chosen':''} key={i} onClick={()=>choose(i)}>{w.focus?'★ ':''}{w.t||'…'}</button>)}</div>

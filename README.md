@@ -66,7 +66,7 @@ Caption animation updates at 30 Hz even on 60 fps video. Match source copies AAC
 
 Use trusted files and keep the Python server on the loopback address. Do not expose it publicly. Optional Google Fonts loading contacts Google. Offline font substitutes are available.
 
-A static Vercel deployment can serve the editor. Automatic captions, lighter previews and MP4 exports require a running Python backend.
+A static Vercel deployment can serve the editor. Browser speech uses Whisper Base via Transformers.js in a worker for playable clips up to 500 MB. Select the language. Script words without matching audio anchors receive estimated timings. Lighter previews and MP4 exports require the Windows backend.
 
 ## Development
 

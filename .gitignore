@@ -23,3 +23,7 @@
 !/test_projects.py
 !/cloud.sql
 !/roles.sql
+
+!/browser-speech.ts
+!/speech-worker.js
+!/test-browser.mjs
