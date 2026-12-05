@@ -554,6 +554,7 @@ update();tick();if(location.search==='?projects'&&account)projects()
 
 
 function LandingDetails(){
+ const [copy,setCopy]=React.useState('')
  const [picked,setPicked]=React.useState(2)
  return <div className="cc-details">
  <section className="cc-lab"><div><small>INTERACTIVE SAMPLE</small><h2>Which word matters?</h2>
@@ -571,9 +572,9 @@ function LandingDetails(){
  <details><summary>Will my script match the audio exactly?</summary><p>Sync estimates timings for words it cannot match. Check the match count and review the underlined words against the audio.</p></details>
  <details><summary>Where is my project saved?</summary><p>{policy}</p></details>
  </div></section>
- <section className="cc-contact" id="contact"><div><small>CONTACT & FEEDBACK</small><h2>Help shape ClipCaption.sn</h2><p>Report a bug or suggest a feature on GitHub. Issues are public, so leave out private clips and personal details.</p></div>
- <div><a href="https://github.com/shrikant-r09/ClipCaption/issues" target="_blank" rel="noreferrer">Project issues &#8599;</a>
- <a href="https://github.com/shrikant-r09" target="_blank" rel="noreferrer">Shrikant Rathod on GitHub &#8599;</a></div></section>
+ <section className="cc-contact" id="contact"><div><small>CONTACT & FEEDBACK</small><h2>Help shape ClipCaption.sn</h2><p>Email Shrikant Rathod with a question, bug report or feature idea. For bugs, include your browser and the steps that led to the problem.</p></div>
+ <div style={{minWidth:0}}><a style={{overflowWrap:'anywhere'}} href="mailto:snrathod988@gmail.com?subject=ClipCaption.sn%20feedback">snrathod988@gmail.com &#8599;</a>
+ <button type="button" onClick={async()=>{try{await navigator.clipboard.writeText('snrathod988@gmail.com');setCopy('Email copied')}catch{setCopy('Select the address above to copy it.')}}}>Copy email</button> <span role="status">{copy}</span></div></section>
  <footer><svg className="cc-brand" viewBox="100 82 920 156" role="img" aria-label="ClipCaption.sn"><use href="#cc-logo"/></svg>
  <span>&copy; {new Date().getFullYear()} Shrikant Rathod</span><button onClick={()=>window.scrollTo({top:0})}>Back to top &#8593;</button></footer>
  </div>
