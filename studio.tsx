@@ -434,7 +434,7 @@ function pages(){
  {page==='home'&&<><div className="hero"><div><small>CAPTION EDITOR / REELS + SHORTS</small><h1>Every word.<br/><em>Your emphasis.</em></h1>
  <p>{previewOnly?'Turn English, Hindi or Hinglish speech into timed captions for Reels and Shorts. Edit every word here and download subtitles, or use the Windows studio to export MP4.':'Turn speech or a script into animated captions. Pick the words that stand out and export at your original resolution.'}</p>
  <div className="row"><button className="primary" onClick={()=>navigate('editor')}>Start a project →</button>{<button onClick={projects}>My projects</button>}</div></div>
- <div className="poster"><small>01 / PICKED WORD</small><div>Make it<br/><i>yours.</i></div><small>● ━━━━━━━ 00:04</small></div></div>
+ <div className="poster"><small>01 / WORD HIGHLIGHT</small><div>Make it<br/><i>yours.</i></div><small><svg viewBox="0 0 180 40" aria-hidden="true">{Array.from({length:45},(_,i)=>{const h=4+32*Math.abs(Math.sin(i*.31)*Math.cos(i*1.7));return <rect key={i} x={4*i} y={20-h/2} width="2" height={h} rx="1" fill="currentColor"/>})}</svg>00:04</small></div></div>
  <LandingDetails/></>}
  {auth&&<form className="auth" key={page} onSubmit={e=>{e.preventDefault();const fields=new FormData(e.currentTarget)
  run('Checking account…',async()=>{
