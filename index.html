@@ -164,4 +164,37 @@ option{background:#202835;color:#f2f6fc}
 .cc-job{display:grid;gap:8px;padding:16px;margin:12px 0;border:1px solid #53665a;border-radius:14px;background:#19251f;overflow-wrap:anywhere}
 .cc-job progress{width:100%;height:12px;accent-color:#baff72}
 @media(max-width:760px){.cc-details section,.cc-steps{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:no-preference){
+ :is(header,.hero,.cc-details) button,.cc-contact a,.cc-steps article{
+   transition:translate .22s ease,scale .22s ease,background-color .25s,color .25s,border-color .25s,box-shadow .25s;
+ }
+ .cc-sample>div:first-child button[aria-pressed=true]{translate:0 -4px;scale:1.04}
+ .cc-faq details[open] p{animation:cc-answer .3s ease-out}
+ @keyframes cc-answer{from{opacity:.25;transform:translateY(-5px)}}
+ @media(hover:hover){
+   :is(header,.hero,.cc-details) button:enabled:hover,.cc-contact a:hover{translate:0 -3px;border-color:#baff72}
+   .cc-steps article:hover{translate:0 -5px;border-color:#789b65;box-shadow:0 12px 28px #0003}
+ }
+ :is(header,.hero,.cc-details) button:enabled:active,.cc-contact a:active{scale:.97}
+ @supports (animation-timeline:view()) and (animation-range:cover 0px cover 100px){
+   /* Fixed reveal distance keeps tall mobile cards readable early. */
+   .cc-details :is(.cc-lab>div,.cc-steps article,.cc-faq details,.cc-contact>div),
+   .cc-details>h2,.cc-faq>h2{
+     animation:cc-rise auto ease-out both;
+     animation-timeline:view(block);
+     animation-range:cover 0px cover min(var(--travel,118px),24vh);
+   }
+   .cc-details>h2,.cc-faq>h2,.cc-lab>div:first-child{--shift:-12px;--travel:90px}
+   .cc-sample{--start-scale:.96;--travel:155px}
+   @media(min-width:761px){
+     .cc-steps article:nth-child(2){--travel:150px;--lift:32px}
+     .cc-steps article:nth-child(3){--travel:185px;--lift:42px}
+   }
+   .cc-details :focus-within{animation:none!important}
+   @keyframes cc-rise{
+     from{opacity:.12;transform:translate(var(--shift,0px),var(--lift,22px)) scale(var(--start-scale,1))}
+     to{opacity:1;transform:none}
+   }
+ }
+}
 </style>
